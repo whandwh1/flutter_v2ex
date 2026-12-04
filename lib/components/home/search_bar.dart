@@ -32,29 +32,30 @@ class _HomeSearchBarState extends State<HomeSearchBar> {
       readUserInfo();
     }
 
-    eventBus.on('login', (arg) {
-      if (arg != null) {
-        if (arg == 'success') {
-          readUserInfo();
-        }
-        if (arg == 'fail' || arg == 'loginOut') {
-          // GStorage().setLoginStatus(false);
-          // GStorage().setUserInfo({});
-          setState(() {
-            loginStatus = false;
-            userInfo = {};
-          });
-        }
-        if (arg == 'fail') {
-          Login.loginDialog('登录状态失效，请重新登录');
-        }
-      }
-    });
+    eventBus.on('login', _onLoginEvent);
+    eventBus.on('unRead', _onUnReadEvent);
+  }
 
-    eventBus.on('unRead', (arg) {
-      setState(() {
-        unRead = arg > 0;
-      });
+  void _onLoginEvent(dynamic arg) {
+    if (arg != null) {
+      if (arg == 'success') {
+        readUserInfo();
+      }
+      if (arg == 'fail' || arg == 'loginOut') {
+        setState(() {
+          loginStatus = false;
+          userInfo = {};
+        });
+      }
+      if (arg == 'fail') {
+        Login.loginDialog('登录状态失效，请重新登录');
+      }
+    }
+  }
+
+  void _onUnReadEvent(dynamic arg) {
+    setState(() {
+      unRead = arg > 0;
     });
   }
 
@@ -71,9 +72,8 @@ class _HomeSearchBarState extends State<HomeSearchBar> {
 
   @override
   void dispose() {
-    // TODO: implement dispose
-    // eventBus.off('login');
-    eventBus.off('unRead');
+    eventBus.off('login', _onLoginEvent);
+    eventBus.off('unRead', _onUnReadEvent);
     super.dispose();
   }
 

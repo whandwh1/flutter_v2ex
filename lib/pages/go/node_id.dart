@@ -44,6 +44,7 @@ class _GoPageState extends State<GoPage> {
   bool _paginationDemanded = false;
   bool _isLoadingMore = false;
   late StreamController<bool> titleStreamC; // appBar title
+  bool _titleVisible = false; // 标题显示状态，用于节流 titleStreamC
 
   @override
   void initState() {
@@ -78,9 +79,15 @@ class _GoPageState extends State<GoPage> {
         }
 
         if (_controller.offset > 150) {
-          titleStreamC.add(true);
+          if (!_titleVisible) {
+            _titleVisible = true;
+            titleStreamC.add(true);
+          }
         } else if (_controller.offset <= 150) {
-          titleStreamC.add(false);
+          if (_titleVisible) {
+            _titleVisible = false;
+            titleStreamC.add(false);
+          }
         }
       },
     );
@@ -90,6 +97,7 @@ class _GoPageState extends State<GoPage> {
   void dispose() {
     _requests.invalidate();
     _controller.dispose();
+    titleStreamC.close();
     super.dispose();
   }
 
@@ -163,6 +171,7 @@ class _GoPageState extends State<GoPage> {
   Future<bool> favNode() async {
     bool res = await NodeWebApi.onFavNode(
         topicListDetail!.nodeId, topicListDetail!.isFavorite);
+    if (!mounted) return res;
     if (res) {
       SmartDialog.showToast(topicListDetail!.isFavorite ? '取消收藏成功' : '收藏成功');
       setState(() {

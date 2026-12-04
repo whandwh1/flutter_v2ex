@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:flutter_adaptive_scaffold/flutter_adaptive_scaffold.dart';
 import 'package:flutter_v2ex/pages/t/controller.dart';
 import 'package:flutter_v2ex/utils/global.dart';
@@ -80,7 +79,7 @@ class _ListItemState extends State<ListItem>
   }
 
   Widget content() {
-    final herotag = topic.memberId + Random().nextInt(999).toString();
+    final herotag = 'topic_${topic.topicId}';
     TextStyle timeStyle = Theme.of(context)
         .textTheme
         .labelSmall!

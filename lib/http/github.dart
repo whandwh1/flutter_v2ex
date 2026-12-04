@@ -60,7 +60,7 @@ class GithubApi {
         },
       );
     } else {
-      update[needUpdate] = true;
+      update['needUpdate'] = true;
     }
     return update;
   }

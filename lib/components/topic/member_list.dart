@@ -18,6 +18,7 @@ class _ReplyMemberListState extends State<ReplyMemberList>
     with TickerProviderStateMixin {
   final statusBarHeight = GStorage().getStatusBarHeight();
   final ScrollController _listScrollController = ScrollController();
+  Timer? _checkAllTimer;
   int _currentIndex = 0;
   bool checkStatus = false; // 是否全选
   IconData iconData = Icons.done;
@@ -45,8 +46,14 @@ class _ReplyMemberListState extends State<ReplyMemberList>
   }
 
   void _checkAll() {
-    Timer.periodic(const Duration(milliseconds: 20), (timer) {
+    _checkAllTimer?.cancel();
+    _checkAllTimer = Timer.periodic(const Duration(milliseconds: 20), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       if (_currentIndex >= widget.replyList!.length) {
+        timer.cancel();
         return;
       }
 
@@ -64,6 +71,13 @@ class _ReplyMemberListState extends State<ReplyMemberList>
         iconData = !checkStatus ? Icons.done : Icons.done_all;
       });
     });
+  }
+
+  @override
+  void dispose() {
+    _checkAllTimer?.cancel();
+    _listScrollController.dispose();
+    super.dispose();
   }
 
   @override

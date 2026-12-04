@@ -1,4 +1,3 @@
-import 'package:flutter/animation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_v2ex/pages/help/network.dart';
 import 'package:flutter_v2ex/pages/hot/index.dart';
@@ -107,7 +106,8 @@ class AppPages {
   ];
 }
 
-bool sideslip = GStorage().getSideslip();
+// 每次创建路由时按当前设置读取，避免侧滑返回设置在运行时切换后需要重启才生效
+bool get sideslip => GStorage().getSideslip();
 
 class CustomGetPage extends GetPage {
   final bool? fullscreen;
@@ -122,12 +122,19 @@ class CustomGetPage extends GetPage {
           page: () => page,
           curve: Curves.linear,
           //  iPad 模式下 Transition.fadeIn mob 模式下 Transition.cupertino
-          transition: sideslip ? Transition.cupertino : Transition.native,
+          // transition / gestureWidth 在下方以 getter 惰性求值
           // iPad 模式下关闭 | context.width
-          gestureWidth: sideslip ? (context) => context.width : null,
           showCupertinoParallax: false,
           popGesture: false,
           transitionDuration: transitionDuration,
           fullscreenDialog: fullscreen != null && fullscreen,
         );
+
+  @override
+  Transition? get transition =>
+      sideslip ? Transition.cupertino : Transition.native;
+
+  @override
+  double Function(BuildContext context)? get gestureWidth =>
+      sideslip ? (context) => context.width : null;
 }

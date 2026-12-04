@@ -30,7 +30,8 @@ class _WebViewState extends State<WebView> {
   bool _isDisposing = false;
 
   String aUrl = "";
-  double progress = 0;
+  // 仅用于进度条局部刷新，避免每个进度事件都 setState 重建整个 WebView
+  final ValueNotifier<double> _progressNotifier = ValueNotifier<double>(0);
 
   @override
   void initState() {
@@ -54,6 +55,7 @@ class _WebViewState extends State<WebView> {
   @override
   void dispose() {
     _isDisposing = true;
+    _progressNotifier.dispose();
     super.dispose();
   }
 
@@ -139,6 +141,8 @@ class _WebViewState extends State<WebView> {
                         final cookies =
                             await _cookieManager.getCookies(url: url!);
                         final res = await SetCookie.onSet(cookies, strUrl);
+                        // 取 cookie 期间页面可能已被关闭，避免多 pop 一层
+                        if (!mounted || _isDisposing) return;
                         if (res && strUrl.contains('/2fa')) {
                           SmartDialog.show(
                             useSystem: true,
@@ -177,17 +181,18 @@ class _WebViewState extends State<WebView> {
                       if (progress == 100) {
                         _endRefreshingSafely();
                       }
-                      if (!mounted) {
+                      if (_isDisposing) {
                         return;
                       }
-                      setState(() {
-                        this.progress = progress / 100;
-                      });
+                      _progressNotifier.value = progress / 100;
                     },
                   ),
-                  progress < 1.0
-                      ? LinearProgressIndicator(value: progress)
-                      : Container(),
+                  ValueListenableBuilder<double>(
+                    valueListenable: _progressNotifier,
+                    builder: (context, value, _) => value < 1.0
+                        ? LinearProgressIndicator(value: value)
+                        : Container(),
+                  ),
                 ],
               ),
             )

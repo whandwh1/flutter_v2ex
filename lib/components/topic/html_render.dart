@@ -52,9 +52,14 @@ class HtmlRender extends StatelessWidget {
                     )
                   : GestureDetector(
                       onTap: () {
+                        // 未传 imgList 时兜底为当前图片，避免空指针
+                        final List safeImgList =
+                            (imgList == null || imgList!.isEmpty)
+                                ? <dynamic>[imgUrl]
+                                : imgList!;
                         Map<dynamic, dynamic> arguments = {
-                          "imgList": imgList!,
-                          "initialPage": imgList!.indexOf(imgUrl),
+                          "imgList": safeImgList,
+                          "initialPage": safeImgList.indexOf(imgUrl),
                         };
                         Get.toNamed('/imgPreview', arguments: arguments);
                       },

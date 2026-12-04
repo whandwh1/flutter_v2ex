@@ -50,7 +50,11 @@ class Global {
       logDebug('LocalNoticeService err: ${err.toString()}');
     }
     // 配置代理
-    CustomProxy().init();
+    try {
+      await CustomProxy().init();
+    } catch (err) {
+      logDebug('CustomProxy err: ${err.toString()}');
+    }
     // 本地存储初始化
     try {
       await GetStorage.init();
@@ -58,7 +62,12 @@ class Global {
       logDebug('GetStorage err: ${err.toString()}');
     }
     // Hive初始化 历史浏览box
-    await initHive();
+    try {
+      await initHive();
+    } catch (err) {
+      // box 损坏时降级，避免 runApp 不执行导致白屏
+      logDebug('initHive err: ${err.toString()}');
+    }
     // Dio 初始化
     await Request().setCookie();
     // 自动签到

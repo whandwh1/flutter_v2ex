@@ -27,7 +27,7 @@ class NodeWebApi {
       extra: {'ua': 'pc', 'silentError': silent},
     );
     var document = parse(response.data);
-    if (response.realUri.toString() == '/') {
+    if (response.realUri.path == '/') {
       SmartDialog.show(
         useSystem: true,
         animationType: SmartAnimationType.centerFade_otherSlide,

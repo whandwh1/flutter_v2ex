@@ -365,9 +365,11 @@ class TopicWebApi {
             }
           }
 
-          /// 楼层
-          replyItem.floorNumber = int.parse(
-              mainContentEl.querySelector('div.fr > span')?.text ?? '0');
+          /// 楼层：优先取楼号 span.no，避免命中感谢数 span
+          var floorNode = mainContentEl.querySelector('div.fr > span.no') ??
+              mainContentEl.querySelector('div.fr > span');
+          var floorText = floorNode?.text.trim().replaceAll('#', '') ?? '';
+          replyItem.floorNumber = int.tryParse(floorText) ?? 0;
 
           /// 评论内容
           var contentDom = mainContentEl.querySelector('div.reply_content')!;
@@ -418,9 +420,9 @@ class TopicWebApi {
       }
       // 操作成功
       return responseStatus;
-    } on DioException catch (e) {
+    } catch (e) {
       SmartDialog.dismiss();
-      SmartDialog.showToast(e.message!);
+      SmartDialog.showToast(e.toString());
     }
   }
 
@@ -543,11 +545,20 @@ class TopicWebApi {
       SmartDialog.showToast('回复成功');
       // 获取最后一页最近一条
       SmartDialog.showLoading(msg: '获取最新回复');
-      var replyDetail = await getTopicDetail(topicId, totalPage + 1);
-      var lastReply = replyDetail.replyList.reversed.firstWhere(
-          (item) => item.userName == GStorage().getUserInfo()['userName']);
-      SmartDialog.dismiss();
-      GStorage().setReplyItem(lastReply);
+      try {
+        var replyDetail = await getTopicDetail(topicId, totalPage + 1);
+        var lastReply = replyDetail.replyList.reversed.firstWhere(
+            (item) => item.userName == GStorage().getUserInfo()['userName'],
+            orElse: () => ReplyItem());
+        // 未找到自己的回复（如分页延迟）时不写入空数据
+        if (lastReply.replyId.isNotEmpty) {
+          GStorage().setReplyItem(lastReply);
+        }
+      } catch (err) {
+        logDebug('onSubmitReplyTopic: $err');
+      } finally {
+        SmartDialog.dismiss();
+      }
       return 'true';
     } else if (response.statusCode == 200) {
       String responseText = '回复失败了';

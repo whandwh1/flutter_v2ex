@@ -53,6 +53,8 @@ class _TabBarListState extends State<TabBarList>
   // late TabStateController? _tabStateController;
   final TabStateController _tabStateController = Get.put(TabStateController());
   Worker? _tabSubscription;
+  // 自动签到只在首个 tab 首次加载时触发一次，避免 N 个 tab 发起 N 次请求
+  static bool _autoSignTriggered = false;
   @override
   bool get wantKeepAlive => true;
 
@@ -184,7 +186,11 @@ class _TabBarListState extends State<TabBarList>
         _tabStateController.setActionCounts(res['actionCounts'] ?? []);
         _tabStateController.setBalance(res['balance'] ?? '');
         final user = GStorage().getUserInfo();
-        if (page == 1 && user.isNotEmpty && GStorage().getAutoSign()) {
+        if (page == 1 &&
+            user.isNotEmpty &&
+            GStorage().getAutoSign() &&
+            !_autoSignTriggered) {
+          _autoSignTriggered = true;
           DioRequestWeb.dailyMission();
         }
       } catch (error) {

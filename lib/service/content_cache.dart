@@ -14,6 +14,7 @@ class ContentCache {
   static const maxBytes = 20 * 1024 * 1024;
   static const maxAge = Duration(days: 7);
   static Future<void>? _pending;
+  static int _lastPruneAt = 0;
   static String get scope => jsonEncode([
         GStorage().getLoginStatus(),
         GStorage().getUserInfo()['userName'] ?? ''
@@ -84,6 +85,7 @@ class ContentCache {
   }
 
   static Future<void> _prune(Box box) async {
+    _lastPruneAt = DateTime.now().millisecondsSinceEpoch;
     final entries = <MapEntry<String, Map>>[];
     var bytes = 0;
     var deleted = false;
@@ -143,6 +145,12 @@ class ContentCache {
     }
   }
 
+  /// 裁剪节流：60 秒内最多裁剪一次，避免每次命中都全量扫描
+  static Future<void> _pruneIfDue(Box box) async {
+    if (DateTime.now().millisecondsSinceEpoch - _lastPruneAt < 60000) return;
+    await _prune(box);
+  }
+
   /// Removes expired data, old list/page records and the previous cache schema.
   static Future<void> cleanUp() => _enqueue(_prune);
 
@@ -164,7 +172,7 @@ class ContentCache {
             await box.put(
                 metadataKey(key), Map.of(metadata)..['lastAccess'] = now);
           }
-          await _prune(box);
+          await _pruneIfDue(box);
         }
       }));
       return CachedContent(

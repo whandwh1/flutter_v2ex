@@ -87,6 +87,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
   // action
   bool reverseSort = false; // 倒序
   bool isLoading = false; // 请求状态 正序/倒序
+  bool _favSubmitting = false; // 收藏请求进行中，防止连点重复提交
 
   bool _showBackToTop = false;
   bool floorReplyVisible = false; // 查看回复
@@ -182,7 +183,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     // 直接跳转指定楼层
     if (keys.contains('replyId')) {
       replyId = Get.parameters['replyId'] ?? '';
-      _currentPage = int.parse(Get.parameters['p']!) - 1;
+      _currentPage = (int.tryParse(Get.parameters['p'] ?? '') ?? 1) - 1;
     }
     _entryPage = _currentPage < 0 ? 1 : _currentPage + 1;
     _entryLocationPending = noticeFloorNumber > 0 || replyId.isNotEmpty;
@@ -201,27 +202,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     // TODO build优化
     autoScrollController.addListener(_listen);
     getDetailInit();
-    eventBus.on('topicReply', (status) {
-      logDebug('eventON: $status');
-      String msg = '回复成功';
-      if (status == 'cancel') {
-        msg = '取消回复';
-      }
-      if (status == 'fail') {
-        msg = '回复失败';
-      }
-      if (status == 'succes') {
-        msg = '回复成功';
-      }
-      SmartDialog.showToast(msg);
-      if (status != 'success') return;
-      ReplyItem item = GStorage().getReplyItem();
-      if (mounted) {
-        setState(() {
-          _replyList.add(item);
-        });
-      }
-    });
+    eventBus.on('topicReply', _onTopicReplyEvent);
 
     backToTopStream = StreamController<bool>();
     titleStreamC = StreamController<bool>();
@@ -233,6 +214,28 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     }
     if (Platform.isLinux || Platform.isMacOS || Platform.isWindows) {
       platform = 'desktop';
+    }
+  }
+
+  void _onTopicReplyEvent(dynamic status) {
+    logDebug('eventON: $status');
+    String msg = '回复成功';
+    if (status == 'cancel') {
+      msg = '取消回复';
+    }
+    if (status == 'fail') {
+      msg = '回复失败';
+    }
+    if (status == 'succes') {
+      msg = '回复成功';
+    }
+    SmartDialog.showToast(msg);
+    if (status != 'success') return;
+    ReplyItem item = GStorage().getReplyItem();
+    if (mounted) {
+      setState(() {
+        _replyList.add(item);
+      });
     }
   }
 
@@ -889,22 +892,34 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
 
   // 收藏
   Future<void> onFavTopic() async {
-    var res = await TopicWebApi.favoriteTopic(
-        _detailModel!.isFavorite, _detailModel!.topicId);
-    if (res) {
-      setState(() {
-        _detailModel!.isFavorite = !_detailModel!.isFavorite;
-        _detailModel!.favoriteCount = _detailModel!.isFavorite
-            ? _detailModel!.favoriteCount + 1
-            : _detailModel!.favoriteCount - 1;
-      });
-      // ignore: use_build_context_synchronously
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_detailModel!.isFavorite ? '已添加到收藏' : '已取消收藏'),
-          showCloseIcon: true,
-        ),
-      );
+    if (_favSubmitting || _detailModel == null) return;
+    setState(() {
+      _favSubmitting = true;
+    });
+    try {
+      var res = await TopicWebApi.favoriteTopic(
+          _detailModel!.isFavorite, _detailModel!.topicId);
+      if (!mounted) return;
+      if (res) {
+        setState(() {
+          _detailModel!.isFavorite = !_detailModel!.isFavorite;
+          _detailModel!.favoriteCount = _detailModel!.isFavorite
+              ? _detailModel!.favoriteCount + 1
+              : _detailModel!.favoriteCount - 1;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_detailModel!.isFavorite ? '已添加到收藏' : '已取消收藏'),
+            showCloseIcon: true,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _favSubmitting = false;
+        });
+      }
     }
   }
 
@@ -928,6 +943,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                 Navigator.pop(context, 'OK');
                 var res = await TopicWebApi.thankTopic(_detailModel!.topicId);
                 logDebug('54: $res');
+                if (!mounted) return;
                 if (res) {
                   setState(() {
                     _detailModel!.isThank = true;
@@ -986,7 +1002,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     _controller.dispose();
     autoScrollController.removeListener(_listen);
     autoScrollController.dispose();
-    eventBus.off('topicReply');
+    eventBus.off('topicReply', _onTopicReplyEvent);
     backToTopStream.close();
     titleStreamC.close();
     super.dispose();
@@ -1096,7 +1112,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
     return [
       if (model != null)
         IconButton(
-          onPressed: onFavTopic,
+          onPressed: _favSubmitting ? null : onFavTopic,
           tooltip: model.isFavorite ? '已收藏' : '收藏主题',
           icon: const Icon(Icons.bookmark_border_rounded),
           selectedIcon: Icon(Icons.bookmark_rounded,
@@ -1284,6 +1300,7 @@ class _TopicDetailState extends State<TopicDetail> with WidgetsBindingObserver {
                                             'source': 'move',
                                             'topicId': _detailModel!.topicId
                                           });
+                                      if (!mounted) return;
                                       if (res != null &&
                                           res['nodeDetail'].isNotEmpty) {
                                         setState(() {

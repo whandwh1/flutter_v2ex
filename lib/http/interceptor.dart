@@ -62,7 +62,10 @@ class ApiInterceptor extends Interceptor {
   // 登录验证
   loginAuth(reqPath, method, {redirtct}) {
     bool needLogin = !(GStorage().getLoginStatus());
-    if (reqPath != '/write' && method == 'GET' && redirtct == '/2fa') {
+    if (reqPath != '/write' &&
+        method == 'GET' &&
+        redirtct != null &&
+        Uri.tryParse(redirtct)?.path == '/2fa') {
       SmartDialog.dismiss();
       Login.twoFADialog();
       throw ('2fa验证');

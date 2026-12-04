@@ -111,7 +111,7 @@ class Request {
   get(url, {data, cacheOptions, options, cancelToken, extra}) async {
     // extra pc ok , mob error
     Response response;
-    Options options;
+    Options requestOptions;
     String ua = 'mob';
     ResponseType resType = ResponseType.json;
     if (extra != null) {
@@ -121,20 +121,24 @@ class Request {
     // headerUa(pc) ResponseType.json;
     if (cacheOptions != null) {
       cacheOptions.headers = {'user-agent': headerUa(ua)};
-      options = cacheOptions;
+      requestOptions = cacheOptions;
     } else {
-      options = Options();
-      options.headers = {'user-agent': headerUa(ua)};
-      options.responseType = resType;
+      // 复用调用方传入的 options，避免静默丢弃其配置
+      requestOptions = options ?? Options();
+      requestOptions.headers = {
+        ...?requestOptions.headers,
+        'user-agent': headerUa(ua)
+      };
+      requestOptions.responseType ??= resType;
     }
     if (extra != null && extra['silentError'] == true) {
-      options.extra = {'silentError': true};
+      requestOptions.extra = {...?requestOptions.extra, 'silentError': true};
     }
     try {
       response = await dio.get(
         url,
         queryParameters: data,
-        options: options,
+        options: requestOptions,
         cancelToken: cancelToken,
       );
       return response;
@@ -161,7 +165,7 @@ class Request {
       return response;
     } on DioException catch (e) {
       logDebug('post error---------$e');
-      return Future.error(ApiInterceptor.dioError(e));
+      return Future.error(await ApiInterceptor.dioError(e));
     }
   }
 
@@ -202,11 +206,10 @@ class Request {
           ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 10_3_1 like Mac OS X) AppleWebKit/603.1.30 (KHTML, like Gecko) Version/10.0 Mobile/14E304 Safari/602.1'
           : 'Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.91 Mobile Safari/537.36';
     } else if (ua == 'mobMoto') {
-      headerUa =
-          "User-Agent: MOT-V9mm/00.62 UP.Browser/6.2.3.4.c.1.123 (GUI) MMP/2.0";
+      headerUa = "MOT-V9mm/00.62 UP.Browser/6.2.3.4.c.1.123 (GUI) MMP/2.0";
     } else {
       headerUa =
-          'Mozilla/5.0 (MaciMozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36';
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36';
     }
     return headerUa;
   }

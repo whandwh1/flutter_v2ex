@@ -4,8 +4,11 @@ import 'package:system_proxy/system_proxy.dart';
 class CustomProxy {
    init() async{
     Map<String, String>? proxy = await SystemProxy.getProxySettings();
-    if (proxy != null) {
-      HttpOverrides.global = ProxiedHttpOverrides(proxy['host']!, proxy['port']!);
+    // 缺键时使用默认值，避免空断言异常
+    String host = proxy?['host'] ?? '';
+    String port = proxy?['port'] ?? '0';
+    if (proxy != null && host.isNotEmpty) {
+      HttpOverrides.global = ProxiedHttpOverrides(host, port);
     }
   }
 }

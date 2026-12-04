@@ -38,6 +38,12 @@ class _ReplySheetState extends State<ReplySheet> with TickerProviderStateMixin {
   }
 
   @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Container(
       clipBehavior: Clip.hardEdge,
@@ -112,8 +118,13 @@ class _ReplySheetState extends State<ReplySheet> with TickerProviderStateMixin {
                 padding: const EdgeInsets.only(top: 8),
                 child: TabBarView(
                   controller: _tabController,
-                  children: widget.replyMemberList.map((e) {
-                    var i = widget.replyMemberList.indexOf(e);
+                  // 用下标遍历，避免重名用户 indexOf 返回同一索引
+                  children: widget.replyMemberList
+                      .asMap()
+                      .entries
+                      .map((entry) {
+                    var i = entry.key;
+                    var e = entry.value;
                     logDebug('104: ${widget.resultList[i]}');
                     // return Text(e);
                     return widget.resultList[i][e] != null

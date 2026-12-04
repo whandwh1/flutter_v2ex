@@ -61,12 +61,14 @@ class _NoticeItemState extends State<NoticeItem> {
           color: Theme.of(context).colorScheme.onInverseSurface,
           child: InkWell(
             onTap: () {
-              String floorNumber =
-                  widget.noticeItem.topicHref.split('#reply')[1];
+              // 部分通知（如收藏）href 无 #reply，先判断再取，避免越界
+              List hrefParts = widget.noticeItem.topicHref.split('#reply');
+              String floorNumber = hrefParts.length > 1 ? hrefParts[1] : '';
               NoticeType noticeType = widget.noticeItem.noticeType;
               Map<String, String> parameters = {};
-              if (noticeType.name == NoticeType.reply.name ||
-                  noticeType.name == NoticeType.thanksReply.name) {
+              if ((noticeType.name == NoticeType.reply.name ||
+                      noticeType.name == NoticeType.thanksReply.name) &&
+                  floorNumber.isNotEmpty) {
                 // 回复 or 感谢回复
                 parameters = {'source': 'notice', 'floorNumber': floorNumber};
               }

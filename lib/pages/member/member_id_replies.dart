@@ -50,6 +50,7 @@ class _MemberRepliesPageState extends State<MemberRepliesPage> {
   Future<ModelMemberReply> queryMemberReply() async {
     ModelMemberReply res =
         await UserWebApi.queryMemberReply(memberId, _currentPage + 1);
+    if (!mounted) return res;
     setState(() {
       if (_currentPage == 0) {
         replyList = res.replyList;

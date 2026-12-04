@@ -15,6 +15,7 @@ import 'package:flutter_v2ex/utils/logger.dart';
 
 class LocalNoticeService {
   int noticeId = 0; //  通知id
+  int _lastNoticeCount = -1; // 上次检查时的未读数，避免重复请求
   String title = ''; // 标题
   String body = ''; // 内容
   String channel = '';
@@ -159,41 +160,53 @@ class LocalNoticeService {
     bool noticeOn = GStorage().getNoticeOn();
     if (!noticeOn) {
       logDebug('local_notice 162 Line: 不接收消息通知');
+      return;
     }
 
-    /// 发送通知前检查目前通知状态、数量
     logDebug('local notice: $count');
-    int noticeCount = await _getActive();
-    logDebug(noticeCount);
-    if (noticeCount >= count) {
-      return;
-    } else {
-      var res = await UserWebApi.queryNotice(1);
-      Iterable<MemberNoticeItem> noticeList = res.noticeList.take(count);
-      for (var i in noticeList) {
-        var title = '你有新的消息提醒';
-        var body = '点击查看';
-        String payload = '';
-        if (i.noticeType == NoticeType.reply) {
-          title = '${i.memberId}回复了你';
-          body = i.replyContent;
-          payload = 'noticeId:${noticeId + 1}#topicId:${i.topicId}';
-        }
-        if (i.noticeType == NoticeType.favTopic) {
-          title = '${i.memberId}收藏了你发布的主题';
-          body = i.topicTitle;
-        }
-        if (i.noticeType == NoticeType.thanksTopic) {
-          title = '${i.memberId}感谢了你的主题';
-          body = i.topicTitle;
-        }
-        if (i.noticeType == NoticeType.thanksReply) {
-          title = '${i.memberId}感谢了你的回复';
-          body = i.replyContent;
-        }
-        send(title: title, body: body, payload: payload);
-      }
+    // 未读数没变化就不用重复请求消息列表
+    if (count == _lastNoticeCount) return;
+    _lastNoticeCount = count;
+
+    /// 用持久化的「上次已推送的最大消息id」去重：
+    /// 避免进入消息页 cancelAll 后重复推送旧消息，也避免托盘残留通知时新消息不提醒
+    final lastNoticeId = GStorage().getLastNoticeId();
+    var res = await UserWebApi.queryNotice(1);
+    List<MemberNoticeItem> newList = res.noticeList
+        .where((i) => (int.tryParse(i.delIdOne) ?? 0) > lastNoticeId)
+        .toList();
+    if (newList.isEmpty) return;
+
+    int maxNoticeId = lastNoticeId;
+    for (var i in newList) {
+      final id = int.tryParse(i.delIdOne) ?? 0;
+      if (id > maxNoticeId) maxNoticeId = id;
     }
+    for (var i in newList.take(count)) {
+      var title = '你有新的消息提醒';
+      var body = '点击查看';
+      String payload = '';
+      if (i.noticeType == NoticeType.reply) {
+        title = '${i.memberId}回复了你';
+        body = i.replyContent;
+        payload = 'noticeId:${noticeId + 1}#topicId:${i.topicId}';
+      }
+      if (i.noticeType == NoticeType.favTopic) {
+        title = '${i.memberId}收藏了你发布的主题';
+        body = i.topicTitle;
+      }
+      if (i.noticeType == NoticeType.thanksTopic) {
+        title = '${i.memberId}感谢了你的主题';
+        body = i.topicTitle;
+      }
+      if (i.noticeType == NoticeType.thanksReply) {
+        title = '${i.memberId}感谢了你的回复';
+        body = i.replyContent;
+      }
+      send(title: title, body: body, payload: payload);
+    }
+    // 记录已推送的最大消息id
+    GStorage().setLastNoticeId(maxNoticeId);
   }
 
   // 下发消息
@@ -372,12 +385,17 @@ class LocalNoticeService {
 
   // 清除最近一条通知
   void cancelLast() {
-    // 传入id
-    _localNotificationsPlugin.cancel(noticeId--);
+    // noticeId 指向下一个可用id，最近一条通知的id是 noticeId - 1
+    if (noticeId > 0) {
+      noticeId--;
+      _localNotificationsPlugin.cancel(noticeId);
+    }
   }
 
   // 清除所有
   void cancelAll() {
+    // 重置未读数记录，保证清除后新的消息仍会检查推送
+    _lastNoticeCount = -1;
     _localNotificationsPlugin.cancelAll();
   }
 

@@ -41,6 +41,9 @@ class _ImagePreviewState extends State<ImagePreview>
   bool videos = true;
   bool photos = true;
   bool visiable = true;
+  bool _isSavingImg = false; // 保存中，防止重复提交
+  // 在 State 中持有并复用，避免每次 build 重建导致翻页/缩放状态被重置
+  late final ExtendedPageController _pageController;
 
   @override
   void initState() {
@@ -58,6 +61,10 @@ class _ImagePreviewState extends State<ImagePreview>
       initialPage = Get.arguments['initialPage']!;
       imgList = Get.arguments['imgList'];
     }
+    _pageController = ExtendedPageController(
+      initialPage: initialPage,
+      pageSpacing: 0,
+    );
     _doubleClickAnimationController = AnimationController(
         duration: const Duration(milliseconds: 250), vsync: this);
   }
@@ -92,18 +99,28 @@ class _ImagePreviewState extends State<ImagePreview>
   }
 
   void onSaveImg() async {
+    if (_isSavingImg) return;
+    _isSavingImg = true;
     SmartDialog.showLoading(msg: '保存中');
-    var response = await Dio().get(imgList[initialPage],
-        options: Options(responseType: ResponseType.bytes));
-    final result = await SaverGallery.saveImage(
-      Uint8List.fromList(response.data),
-      quality: 100,
-      fileName: "pic_vvex${DateTime.now().toString().split('-').join()}",
-      skipIfExists: true,
-    );
-    SmartDialog.dismiss();
-    if (result.isSuccess) {
-      SmartDialog.showToast('已保存到相册');
+    try {
+      var response = await Dio().get(imgList[initialPage],
+          options: Options(responseType: ResponseType.bytes));
+      final result = await SaverGallery.saveImage(
+        Uint8List.fromList(response.data),
+        quality: 100,
+        fileName: "pic_vvex${DateTime.now().toString().split('-').join()}",
+        skipIfExists: true,
+      );
+      SmartDialog.dismiss(status: SmartStatus.loading);
+      if (result.isSuccess) {
+        SmartDialog.showToast('已保存到相册');
+      }
+    } catch (e) {
+      logDebug('保存图片失败: $e');
+      SmartDialog.dismiss(status: SmartStatus.loading);
+      SmartDialog.showToast('保存失败');
+    } finally {
+      _isSavingImg = false;
     }
   }
 
@@ -131,6 +148,7 @@ class _ImagePreviewState extends State<ImagePreview>
     // TODO: implement dispose
     animationController.dispose();
     _doubleClickAnimationController.dispose();
+    _pageController.dispose();
     clearGestureDetailsCache();
     super.dispose();
   }
@@ -199,10 +217,7 @@ class _ImagePreviewState extends State<ImagePreview>
           });
         },
         child: ExtendedImageGesturePageView.builder(
-          controller: ExtendedPageController(
-            initialPage: initialPage,
-            pageSpacing: 0,
-          ),
+          controller: _pageController,
           onPageChanged: (int index) => {
             setState(() {
               initialPage = index;

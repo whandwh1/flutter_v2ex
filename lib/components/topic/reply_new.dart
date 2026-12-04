@@ -52,8 +52,12 @@ class _ReplyNewState extends State<ReplyNew> with WidgetsBindingObserver {
   Timer? timer;
   String myUserName = '';
   bool ableClean = false;
+  bool _submitting = false; // 回复提交中
   double _emoticonHeight = 0.0;
   String toolbarType = 'input';
+  // 表情 key/value 只取一次，避免每次构建都全量拷贝
+  final List<String> _emoticonKeys = Strings.coolapkEmoticon.keys.toList();
+  final List<String> _emoticonValues = Strings.coolapkEmoticon.values.toList();
 
   @override
   void initState() {
@@ -70,57 +74,68 @@ class _ReplyNewState extends State<ReplyNew> with WidgetsBindingObserver {
   }
 
   Future<dynamic> onSubmit() async {
+    if (_submitting) return; // 防止连点重复提交
     /// ExtendedTextField 不支持validator always true
     if ((_formKey.currentState as FormState).validate()) {
       //验证通过提交数据
       (_formKey.currentState as FormState).save();
-
-      String replyContent = _replyContentController.text;
-      replyContent = replyContent.splitMapJoin(RegExp(r"\[k_.*?\]"),
-          onMatch: (match) {
-            String matched = match[0]!.substring(1, match[0]!.length - 1);
-            if (Strings.coolapkEmoticon.keys.contains(matched)) {
-              return '${Strings.coolapkEmoticon[matched]!} ';
-            }
-            return matched;
-          },
-          onNonMatch: (String str) => str);
-      String replyUser = '';
-      // 有且只有一个
-      if (widget.replyMemberList!.isNotEmpty) {
-        for (var i in widget.replyMemberList as List) {
-          replyUser += '@${i.userName} #${i.floorNumber}  ';
+      setState(() {
+        _submitting = true;
+      });
+      try {
+        String replyContent = _replyContentController.text;
+        replyContent = replyContent.splitMapJoin(RegExp(r"\[k_.*?\]"),
+            onMatch: (match) {
+              String matched = match[0]!.substring(1, match[0]!.length - 1);
+              if (Strings.coolapkEmoticon.keys.contains(matched)) {
+                return '${Strings.coolapkEmoticon[matched]!} ';
+              }
+              return matched;
+            },
+            onNonMatch: (String str) => str);
+        String replyUser = '';
+        // 有且只有一个
+        if (widget.replyMemberList!.isNotEmpty) {
+          for (var i in widget.replyMemberList as List) {
+            replyUser += '@${i.userName} #${i.floorNumber}  ';
+          }
         }
-      }
-      // logDebug(_replyContent);
-      // return;
-      var res = await TopicWebApi.onSubmitReplyTopic(
-          widget.topicId, replyUser + replyContent, widget.totalPage!);
-      if (!mounted) {
-        return;
-      }
-      if (res == 'true') {
-        Navigator.pop(context, {'replyStatus': 'success'});
-      } else if (res == 'success') {
-        Navigator.pop(context, {'replyStatus': 'fail'});
-      } else {
-        SmartDialog.show(
-          useSystem: true,
-          animationType: SmartAnimationType.centerFade_otherSlide,
-          builder: (BuildContext context) {
-            return AlertDialog(
-              title: const Text('系统提示'),
-              content: Text(res),
-              actions: [
-                TextButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
-                    child: const Text('确定'))
-              ],
-            );
-          },
-        );
+        // logDebug(_replyContent);
+        // return;
+        var res = await TopicWebApi.onSubmitReplyTopic(
+            widget.topicId, replyUser + replyContent, widget.totalPage!);
+        if (!mounted) {
+          return;
+        }
+        if (res == 'true') {
+          Navigator.pop(context, {'replyStatus': 'success'});
+        } else if (res == 'success') {
+          Navigator.pop(context, {'replyStatus': 'fail'});
+        } else {
+          SmartDialog.show(
+            useSystem: true,
+            animationType: SmartAnimationType.centerFade_otherSlide,
+            builder: (BuildContext context) {
+              return AlertDialog(
+                title: const Text('系统提示'),
+                content: Text(res),
+                actions: [
+                  TextButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                      },
+                      child: const Text('确定'))
+                ],
+              );
+            },
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() {
+            _submitting = false;
+          });
+        }
       }
     }
   }
@@ -249,6 +264,7 @@ class _ReplyNewState extends State<ReplyNew> with WidgetsBindingObserver {
   void didChangeMetrics() {
     super.didChangeMetrics();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return; // 弹窗已关闭时 context 不可用
       // 键盘高度
       final view = View.of(context);
       final viewInsets =
@@ -310,7 +326,8 @@ class _ReplyNewState extends State<ReplyNew> with WidgetsBindingObserver {
   @override
   void dispose() {
     // TODO: implement dispose
-    // replyContentFocusNode.dispose();
+    replyContentFocusNode.dispose();
+    _debouncer.cancel();
     _replyContentController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -353,7 +370,7 @@ class _ReplyNewState extends State<ReplyNew> with WidgetsBindingObserver {
               ),
               IconButton(
                 tooltip: '发送',
-                onPressed: ableClean ? onSubmit : null,
+                onPressed: ableClean && !_submitting ? onSubmit : null,
                 icon: const Icon(Icons.send_outlined),
                 style: IconButton.styleFrom(
                     padding: const EdgeInsets.all(9),
@@ -596,18 +613,17 @@ class _ReplyNewState extends State<ReplyNew> with WidgetsBindingObserver {
                     crossAxisSpacing: 4,
                     mainAxisSpacing: 4,
                     childAspectRatio: 1),
-                itemCount: Strings.coolapkEmoticon.length,
+                itemCount: _emoticonKeys.length,
                 itemBuilder: (BuildContext context, int index) {
                   return InkWell(
                     onTap: () {
-                      insertText(
-                          '[${Strings.coolapkEmoticon.keys.toList()[index]}]');
+                      insertText('[${_emoticonKeys[index]}]');
                     },
                     borderRadius: BorderRadius.circular(6),
                     child: Padding(
                       padding: const EdgeInsets.all(5),
                       child: ImageLoading(
-                        imgUrl: Strings.coolapkEmoticon.values.toList()[index],
+                        imgUrl: _emoticonValues[index],
                       ),
                     ),
                   );
@@ -651,6 +667,12 @@ class Debouncer {
     _timer = Timer(Duration(milliseconds: milliseconds!), () {
       callback();
     });
+  }
+
+  // 取消未执行的延迟任务
+  void cancel() {
+    _timer?.cancel();
+    _timer = null;
   }
 }
 

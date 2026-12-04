@@ -53,10 +53,13 @@ class _MyFollowPageState extends State<MyFollowPage> {
 
   Future<FollowTopicModel> getTopics() async {
     FollowTopicModel res = await UserWebApi.getFollowTopics(_currentPage+1);
+    if (!mounted) return res;
     setState(() {
       if (_currentPage == 0) {
         topicList = res.topicList;
-        _topicController.setTopic(res.topicList[0]);
+        if (res.topicList.isNotEmpty) {
+          _topicController.setTopic(res.topicList[0]);
+        }
       } else {
         topicList.addAll(res.topicList);
       }

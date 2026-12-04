@@ -103,8 +103,8 @@ class CacheManage {
                   SmartDialog.dismiss();
                   SmartDialog.showLoading(msg: '正在清除...');
                   try {
-                    // 清除dio Cache
-                    // await CacheManage().clearApplicationCache();
+                    // 清除内容缓存（contentPages box）及 dio Cache
+                    await CacheManage().clearApplicationCache();
                     // 清除缓存 图片缓存
                     await CacheManage().clearLibraryCache();
                     Timer(const Duration(milliseconds: 500), () {
@@ -130,7 +130,10 @@ class CacheManage {
   /// 清除 Documents 目录下的 DioCache.db
   Future clearApplicationCache() async {
     if (Hive.isBoxOpen(ContentCache.boxName)) {
-      await Hive.box(ContentCache.boxName).clear();
+      final box = Hive.box(ContentCache.boxName);
+      await box.clear();
+      // clear 只是标记删除，compact 后缓存文件才会真正变小
+      await box.compact();
     }
 
     /// 无效

@@ -52,10 +52,13 @@ class _MyTopicsPageState extends State<MyTopicsPage> {
 
   Future<FavTopicModel> getTopics() async {
     FavTopicModel res = await UserWebApi.getFavTopics(_currentPage + 1);
+    if (!mounted) return res;
     setState(() {
       if (_currentPage == 0) {
         topicList = res.topicList;
-        _topicController.setTopic(res.topicList[0]);
+        if (res.topicList.isNotEmpty) {
+          _topicController.setTopic(res.topicList[0]);
+        }
       } else {
         topicList.addAll(res.topicList);
       }

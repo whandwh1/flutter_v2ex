@@ -20,6 +20,7 @@ class _NodesPageState extends State<NodesPage> with TickerProviderStateMixin {
       GStorage().getNodes().isNotEmpty ? GStorage().getNodes() : [];
   late final Axis scrollDirection;
   late TabController tabController;
+  bool _tabControllerCreated = false;
   bool _isLoading = true;
   bool _isLoadingFav = false;
 
@@ -28,18 +29,29 @@ class _NodesPageState extends State<NodesPage> with TickerProviderStateMixin {
     super.initState();
     if (nodesList.isEmpty) {
       getNodes().then((res) {
+        if (!mounted) return;
         tabController =
             TabController(length: nodesList.toList().length, vsync: this);
+        _tabControllerCreated = true;
       });
     } else {
       _isLoading = false;
       tabController =
           TabController(length: nodesList.toList().length, vsync: this);
+      _tabControllerCreated = true;
       getAllNodes(nodesList);
     }
     if (GStorage().getLoginStatus()) {
       getFavNodes();
     }
+  }
+
+  @override
+  void dispose() {
+    if (_tabControllerCreated) {
+      tabController.dispose();
+    }
+    super.dispose();
   }
 
   Future<void> getNodes() async {
@@ -54,6 +66,7 @@ class _NodesPageState extends State<NodesPage> with TickerProviderStateMixin {
         await nodeInfo(z, result);
       }
     }
+    if (!mounted) return;
     setState(() {
       _isLoading = false;
       nodesList = res;
@@ -77,6 +90,7 @@ class _NodesPageState extends State<NodesPage> with TickerProviderStateMixin {
       _isLoadingFav = true;
     });
     var res = await UserWebApi.getFavNodes();
+    if (!mounted) return;
     setState(() {
       _isLoadingFav = false;
     });
@@ -189,7 +203,7 @@ class _NodesPageState extends State<NodesPage> with TickerProviderStateMixin {
                           : GridView.count(
                               padding: EdgeInsets.zero,
                               // 禁止滚动
-                              physics: e.length < 5
+                              physics: e['childs'].length < 5
                                   ? const NeverScrollableClampingScrollPhysics()
                                   : const ScrollPhysics(),
                               crossAxisCount:

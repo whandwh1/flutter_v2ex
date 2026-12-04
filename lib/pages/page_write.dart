@@ -38,6 +38,8 @@ class _WritePageState extends State<WritePage> {
   String description = '';
   String contentMode = 'default';
 
+  bool _submitting = false; // 发布中，防止重复提交
+
   @override
   void initState() {
     // TODO: implement initState
@@ -69,11 +71,11 @@ class _WritePageState extends State<WritePage> {
       logDebug("😊topicDetail: ${topicDetail['topicTitle']}");
       String topicTitle = topicDetail['topicTitle'];
       String topicContent = topicDetail['topicContent'];
-      String syntax = topicDetail['syntax'];
+      String topicSyntax = topicDetail['syntax'];
       titleController.text = topicTitle;
       contentController.text = topicContent;
       setState(() {
-        syntax = syntax;
+        syntax = topicSyntax;
       });
     } else {
       showDialog(
@@ -154,6 +156,7 @@ class _WritePageState extends State<WritePage> {
   }
 
   void onSubmit() {
+    if (_submitting) return;
     switch (source) {
       case '':
         onPost();
@@ -170,6 +173,7 @@ class _WritePageState extends State<WritePage> {
   }
 
   Future onPost() async {
+    if (_submitting) return;
     if (currentNode == null) {
       SmartDialog.showToast('请选择节点', alignment: Alignment.center);
       return;
@@ -179,122 +183,158 @@ class _WritePageState extends State<WritePage> {
       (_formKey.currentState as FormState).save();
       // 键盘收起
       contentTextFieldNode.unfocus();
-      var args = {
-        'title': title,
-        'syntax': syntax,
-        'content': content,
-        'node_name': currentNode!.name,
-      };
-      var result = await DioRequestWeb.postTopic(args);
-      if (!mounted) {
-        return;
-      }
-      if (result != false) {
-        showDialog(
-          context: context,
-          builder: (context) {
-            return AlertDialog(
-              title: const Text('发布成功'),
-              content: const Text('主题发布成功，是否前往查看'),
-              actions: [
-                TextButton(
-                    onPressed: () {
-                      try {
-                        Get.offAndToNamed(result[0]);
-                      } catch (e) {
-                        logDebug(e);
-                      }
-                    },
-                    child: const Text('去查看'))
-              ],
-            );
-          },
-        );
+      setState(() {
+        _submitting = true;
+      });
+      try {
+        var args = {
+          'title': title,
+          'syntax': syntax,
+          'content': content,
+          'node_name': currentNode!.name,
+        };
+        var result = await DioRequestWeb.postTopic(args);
+        if (!mounted) {
+          return;
+        }
+        if (result != false) {
+          showDialog(
+            context: context,
+            builder: (context) {
+              return AlertDialog(
+                title: const Text('发布成功'),
+                content: const Text('主题发布成功，是否前往查看'),
+                actions: [
+                  TextButton(
+                      onPressed: () {
+                        try {
+                          Get.offAndToNamed(result[0]);
+                        } catch (e) {
+                          logDebug(e);
+                        }
+                      },
+                      child: const Text('去查看'))
+                ],
+              );
+            },
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() {
+            _submitting = false;
+          });
+        }
       }
     }
   }
 
   // 编辑主题
   Future onEdit() async {
+    if (_submitting) return;
     if ((_formKey.currentState as FormState).validate()) {
       //验证通过提交数据
       (_formKey.currentState as FormState).save();
       // 键盘收起
       contentTextFieldNode.unfocus();
-      var args = {
-        'title': title,
-        'syntax': syntax == 'default' ? 0 : 1,
-        'content': content,
-        'topicId': topicId
-      };
-      var result = await DioRequestWeb.eidtTopic(args);
-      if (!mounted) {
-        return;
-      }
-      if (result) {
-        showDialog(
-          context: context,
-          builder: (context) {
-            return AlertDialog(
-              title: const Text('编辑成功'),
-              content: const Text('主题编辑成功，是否前往查看'),
-              actions: [
-                TextButton(
-                    onPressed: () {
-                      // 返回主题详情页并刷新
-                      Navigator.pop(context, {'refresh', true});
-                    },
-                    child: const Text('去查看'))
-              ],
-            );
-          },
-        );
-      } else {
-        SmartDialog.show(
-          useSystem: true,
-          animationType: SmartAnimationType.centerFade_otherSlide,
-          builder: (BuildContext context) {
-            return AlertDialog(
-              title: const Text('提示'),
-              content: const Text('你不能编辑这个主题。'),
-              actions: [
-                TextButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      Get.back();
-                    },
-                    child: const Text('确定'))
-              ],
-            );
-          },
-        );
+      setState(() {
+        _submitting = true;
+      });
+      try {
+        var args = {
+          'title': title,
+          'syntax': syntax == 'default' ? 0 : 1,
+          'content': content,
+          'topicId': topicId
+        };
+        var result = await DioRequestWeb.eidtTopic(args);
+        if (!mounted) {
+          return;
+        }
+        if (result) {
+          showDialog(
+            context: context,
+            builder: (context) {
+              return AlertDialog(
+                title: const Text('编辑成功'),
+                content: const Text('主题编辑成功，是否前往查看'),
+                actions: [
+                  TextButton(
+                      onPressed: () {
+                        // 关闭弹窗，返回主题详情页并刷新
+                        Navigator.pop(context);
+                        Get.back(result: {'refresh': true});
+                      },
+                      child: const Text('去查看'))
+                ],
+              );
+            },
+          );
+        } else {
+          SmartDialog.show(
+            useSystem: true,
+            animationType: SmartAnimationType.centerFade_otherSlide,
+            builder: (BuildContext context) {
+              return AlertDialog(
+                title: const Text('提示'),
+                content: const Text('你不能编辑这个主题。'),
+                actions: [
+                  TextButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        Get.back();
+                      },
+                      child: const Text('确定'))
+                ],
+              );
+            },
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() {
+            _submitting = false;
+          });
+        }
       }
     }
   }
 
   // 添加附言
   Future onAppend() async {
+    if (_submitting) return;
     if ((_formKey.currentState as FormState).validate()) {
       //验证通过提交数据
       (_formKey.currentState as FormState).save();
       // 键盘收起
       contentTextFieldNode.unfocus();
-      var args = {
-        'syntax': syntax == 'default' ? 0 : 1,
-        'content': content,
-        'topicId': topicId
-      };
-      var result = await DioRequestWeb.appendContent(args);
-      if (!mounted) {
-        return;
+      setState(() {
+        _submitting = true;
+      });
+      try {
+        var args = {
+          'syntax': syntax == 'default' ? 0 : 1,
+          'content': content,
+          'topicId': topicId
+        };
+        var result = await DioRequestWeb.appendContent(args);
+        if (!mounted) {
+          return;
+        }
+        if (result) {
+          SmartDialog.showToast('发布成功',
+                  displayTime: const Duration(milliseconds: 800))
+              .then((value) {
+            Get.back(result: {'refresh': true});
+          });
+        } else {}
+      } finally {
+        if (mounted) {
+          setState(() {
+            _submitting = false;
+          });
+        }
       }
-      if (result) {
-        SmartDialog.showToast('发布成功',
-                displayTime: const Duration(milliseconds: 800))
-            .then((value) {
-          Get.back(result: {'refresh': true});
-        });
-      } else {}
     }
   }
 
@@ -313,6 +353,16 @@ class _WritePageState extends State<WritePage> {
   }
 
   @override
+  void dispose() {
+    titleController.dispose();
+    contentController.dispose();
+    mdEditController.dispose();
+    titleTextFieldNode.dispose();
+    contentTextFieldNode.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
@@ -327,7 +377,7 @@ class _WritePageState extends State<WritePage> {
               icon: const Icon(Icons.sync_alt),
               tooltip: '正文格式'),
           IconButton(
-              onPressed: () => onSubmit(),
+              onPressed: _submitting ? null : () => onSubmit(),
               icon: const Icon(Icons.send),
               tooltip: '发布'),
           if (source == 'append')
@@ -369,6 +419,12 @@ class _WritePageState extends State<WritePage> {
               InkWell(
                 onTap: () async {
                   var result = await Get.toNamed('/topicNodes');
+                  if (!mounted) {
+                    return;
+                  }
+                  if (result is! Map || result['node'] == null) {
+                    return;
+                  }
                   setState(() {
                     currentNode = result['node'];
                   });

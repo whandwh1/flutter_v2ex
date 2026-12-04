@@ -29,7 +29,8 @@ enum StoreKeys {
   tempFs,
   sideslip,
   dragOffset,
-  displayModeType
+  displayModeType,
+  lastNoticeId
 }
 
 class GStorage {
@@ -69,11 +70,49 @@ class GStorage {
   String getReplyContent() =>
       _box.read<String>(StoreKeys.replyContent.toString()) ?? '';
 
-  setReplyItem(ReplyItem item) =>
-      _box.write(StoreKeys.replyItem.toString(), item);
+  setReplyItem(ReplyItem item) => _box.write(
+        StoreKeys.replyItem.toString(),
+        {
+          'isOwner': item.isOwner,
+          'avatar': item.avatar,
+          'userName': item.userName,
+          'lastReplyTime': item.lastReplyTime,
+          'content': item.content,
+          'contentRendered': item.contentRendered,
+          'replyId': item.replyId,
+          'favorites': item.favorites,
+          'favoritesStatus': item.favoritesStatus,
+          'number': item.number,
+          'floorNumber': item.floorNumber,
+          'platform': item.platform,
+          'isChoose': item.isChoose,
+          'replyMemberList': item.replyMemberList,
+          'imgList': item.imgList,
+          'isMod': item.isMod,
+        },
+      );
 
-  ReplyItem getReplyItem() =>
-      _box.read<ReplyItem>(StoreKeys.replyItem.toString()) ?? ReplyItem();
+  ReplyItem getReplyItem() {
+    final raw = _box.read(StoreKeys.replyItem.toString());
+    if (raw is! Map) return ReplyItem();
+    return ReplyItem()
+      ..isOwner = raw['isOwner'] == true
+      ..avatar = raw['avatar'] ?? ''
+      ..userName = raw['userName'] ?? ''
+      ..lastReplyTime = raw['lastReplyTime'] ?? ''
+      ..content = raw['content'] ?? ''
+      ..contentRendered = raw['contentRendered'] ?? ''
+      ..replyId = raw['replyId'] ?? ''
+      ..favorites = raw['favorites'] ?? 0
+      ..favoritesStatus = raw['favoritesStatus'] == true
+      ..number = raw['number'] ?? ''
+      ..floorNumber = raw['floorNumber'] ?? 0
+      ..platform = raw['platform'] ?? ''
+      ..isChoose = raw['isChoose'] == true
+      ..replyMemberList = raw['replyMemberList'] ?? []
+      ..imgList = raw['imgList'] ?? []
+      ..isMod = raw['isMod'] == true;
+  }
 
   setStatusBarHeight(num height) =>
       _box.write(StoreKeys.statusBarHeight.toString(), height);
@@ -91,7 +130,8 @@ class GStorage {
     var value = _box.read(StoreKeys.themeType.toString());
     ThemeType f = ThemeType.system;
     if (value != null) {
-      f = ThemeType.values.firstWhere((e) => e.name.toString() == value);
+      f = ThemeType.values.firstWhere((e) => e.name.toString() == value,
+          orElse: () => ThemeType.system);
     }
     return f;
   }
@@ -203,9 +243,17 @@ class GStorage {
     DisplayMode f = DisplayMode.auto;
     if (value != null) {
       List<DisplayMode> modes = await FlutterDisplayMode.supported;
-      f = modes.firstWhere((e) => e.toString() == value);
+      f = modes.firstWhere((e) => e.toString() == value,
+          orElse: () => DisplayMode.auto);
     }
     return f;
   }
+
+  // 上次已推送的消息id（本地通知去重）
+  setLastNoticeId(int value) =>
+      _box.write(StoreKeys.lastNoticeId.toString(), value);
+
+  int getLastNoticeId() =>
+      _box.read<int>(StoreKeys.lastNoticeId.toString()) ?? 0;
 
 }

@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_v2ex/components/common/avatar.dart';
 import 'package:flutter_v2ex/components/common/node_tag.dart';
@@ -18,7 +17,7 @@ class TopicMain extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final heroTagValue = heroTag ?? Random().nextInt(999).toString();
+    final heroTagValue = heroTag ?? 'topic_${detailModel?.topicId ?? ''}';
     TextStyle titleStyle = Theme.of(context)
         .textTheme
         .titleLarge!

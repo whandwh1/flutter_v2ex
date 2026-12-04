@@ -86,7 +86,8 @@ class _MemberPageState extends State<MemberPage> {
                         };
                         return TextButton(
                           onPressed: () {
-                            if (!_memberController.signDetail['signStatus']) {
+                            if (_memberController.signDetail['signStatus'] !=
+                                true) {
                               _memberController.dailyMission();
                             }
                           },

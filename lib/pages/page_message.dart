@@ -21,6 +21,8 @@ class _MessagePageState extends State<MessagePage> {
   int totalCount = 0;
   bool showBackTopBtn = false;
   bool _isLoading = true;
+  // 请求代次，刷新时自增以作废仍在飞行中的旧请求结果
+  int _requestSeq = 0;
 
   @override
   void initState() {
@@ -46,10 +48,14 @@ class _MessagePageState extends State<MessagePage> {
   }
 
   Future<MemberNoticeModel> queryNotice() async {
-    var res = await UserWebApi.queryNotice(_currentPage + 1);
+    final page = _currentPage + 1;
+    final seq = _requestSeq;
+    var res = await UserWebApi.queryNotice(page);
+    // 页面已销毁或期间发生了刷新，丢弃本次结果，避免旧页数据被 addAll 进新列表
+    if (!mounted || seq != _requestSeq) return res;
 
     setState(() {
-      if (_currentPage == 0) {
+      if (page == 1) {
         noticeList = res.noticeList;
         _totalPage = res.totalPage;
         totalCount = res.totalCount;
@@ -57,7 +63,7 @@ class _MessagePageState extends State<MessagePage> {
         noticeList.addAll(res.noticeList);
       }
       _isLoading = false;
-      _currentPage += 1;
+      _currentPage = page;
     });
     return res;
   }
@@ -66,8 +72,11 @@ class _MessagePageState extends State<MessagePage> {
       String noticeId = noticeList[index].delIdOne;
       String once = noticeList[index].delIdTwo;
       await UserWebApi.onDelNotice(noticeId, once);
+      if (!mounted) return true;
       setState(() {
-        noticeList.removeAt(index);
+        if (index < noticeList.length) {
+          noticeList.removeAt(index);
+        }
       });
       return true;
   }
@@ -96,10 +105,11 @@ class _MessagePageState extends State<MessagePage> {
                       totalPage: _totalPage,
                       currentPage: _currentPage,
                       onChildLoad:
-                          _totalPage > 1 && _currentPage <= _totalPage
+                          _totalPage > 1 && _currentPage < _totalPage
                               ? () async => await queryNotice()
                               : null,
                       onChildRefresh: () async {
+                        _requestSeq++;
                         setState(() {
                           _currentPage = 0;
                         });

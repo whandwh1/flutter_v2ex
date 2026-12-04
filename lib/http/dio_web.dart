@@ -77,12 +77,20 @@ class DioRequestWeb {
     // 用户信息解析 mob
     var rootDom = parse(response.data);
 
-    var userCellWrap = rootDom.querySelectorAll('div.tools > a');
-    if (userCellWrap.length >= 6) {
+    // pc 页面菜单位于 div.site-nav > div.tools，移动端为 div.tools
+    var userCellWrap = rootDom
+        .querySelectorAll("div[id='Top'] > div > div.site-nav > div.tools > a");
+    if (userCellWrap.isEmpty) {
+      userCellWrap = rootDom.querySelectorAll('div.tools > a');
+    }
+    if (userCellWrap.isNotEmpty) {
       var onceHref = userCellWrap.last.attributes['onclick'];
       final RegExp regex = RegExp(r"once=(\d+)");
-      final RegExpMatch match = regex.firstMatch(onceHref!)!;
-      GStorage().setOnce(int.parse(match.group(1)!));
+      final RegExpMatch? match =
+          onceHref == null ? null : regex.firstMatch(onceHref);
+      if (match != null) {
+        GStorage().setOnce(int.parse(match.group(1)!));
+      }
     }
 
     var aRootNode = rootDom.querySelectorAll("div[class='cell item']");
@@ -95,7 +103,9 @@ class DioRequestWeb {
         final match = RegExp(r'(\d+)').allMatches(titleInfoUrl!);
         final result = match.map((m) => m.group(0)).toList();
         item.topicId = result[0]!;
-        item.replyCount = int.parse(result[1]!);
+        // 0 回复的主题 href 中不含 #replyN
+        item.replyCount =
+            result.length > 1 ? (int.tryParse(result[1]!) ?? 0) : 0;
         item.avatar = aNode.querySelector('img')!.attributes['src']!;
         var topicInfo = aNode.querySelector('span[class="topic_info"]');
         if (topicInfo!.querySelector('span') != null) {
@@ -143,7 +153,7 @@ class DioRequestWeb {
 
     var rightBarNode = rootDom.querySelector('#Rightbar > div.box');
     List tableList = rightBarNode!.querySelectorAll('table');
-    if (tableList.isNotEmpty) {
+    if (tableList.length >= 2) {
       var actionNodes = tableList[1]!.querySelectorAll('span.bigger');
       for (var i in actionNodes) {
         actionCounts.add(int.parse(i.text ?? 0));
@@ -499,9 +509,9 @@ class DioRequestWeb {
       }
       // 操作成功
       return responseStatus;
-    } on DioException catch (e) {
+    } catch (e) {
       SmartDialog.dismiss();
-      SmartDialog.showToast(e.message!);
+      SmartDialog.showToast(e.toString());
     }
   }
 
@@ -614,13 +624,13 @@ class DioRequestWeb {
           }
         }
       }
-    } on DioException catch (e) {
-      log(e.message!);
-      SmartDialog.showToast('领取每日奖励失败：${e.message}');
+    } catch (e) {
+      log(e.toString());
+      SmartDialog.showToast('领取每日奖励失败：$e');
     }
   }
 
-  resolveNode(response, type) {
+  List<Map<dynamic, dynamic>> resolveNode(response, type) {
     List<Map<dynamic, dynamic>> nodesList = [];
     var document = parse(response.data);
     dynamic nodesBox;
@@ -638,7 +648,10 @@ class DioRequestWeb {
       }
     }
     if (nodesBox != null) {
-      nodesBox.children.removeAt(0);
+      // 首个子元素是标题行，列表为空时跳过
+      if (nodesBox.children.isNotEmpty) {
+        nodesBox.children.removeAt(0);
+      }
       var nodeTd = nodesBox.children;
       for (var i in nodeTd) {
         Map nodeItem = {};
@@ -660,6 +673,7 @@ class DioRequestWeb {
       GStorage().setNodes(nodesList);
       return nodesList;
     }
+    return <Map<dynamic, dynamic>>[];
   }
 
   static Future loginOut() async {

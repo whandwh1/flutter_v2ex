@@ -153,7 +153,7 @@ class Utils {
   ]) {
     Timer? timer;
     target() {
-      if (timer!.isActive) {
+      if (timer?.isActive == true) {
         timer!.cancel();
       }
       timer = Timer(delay, () {
@@ -169,6 +169,7 @@ class Utils {
     var strArr = str.split('#');
     for (var i in strArr) {
       var keyValue = i.split(':');
+      if (keyValue.length < 2) continue;
       result[keyValue[0]] = keyValue[1];
     }
     return result;
@@ -286,19 +287,24 @@ class Utils {
 
   // 版本比较
   static bool needUpdate(String localVersion, String remoteVersion) {
-    String cleanLocal = localVersion.trim();
-    String cleanRemote = remoteVersion.trim();
-    if (cleanLocal.startsWith('v') || cleanLocal.startsWith('V')) {
-      cleanLocal = cleanLocal.substring(1);
+    List<int> parseVersion(String version) {
+      String clean = version.trim();
+      if (clean.startsWith('v') || clean.startsWith('V')) {
+        clean = clean.substring(1);
+      }
+      if (clean.isEmpty) return [0];
+      return clean.split('.').map((part) {
+        final match = RegExp(r'^\d+').firstMatch(part);
+        return match == null ? 0 : int.parse(match.group(0)!);
+      }).toList();
     }
-    if (cleanRemote.startsWith('v') || cleanRemote.startsWith('V')) {
-      cleanRemote = cleanRemote.substring(1);
-    }
-    List<String> localVersionList = cleanLocal.split('.');
-    List<String> remoteVersionList = cleanRemote.split('.');
-    for (int i = 0; i < localVersionList.length; i++) {
-      int localVersion = int.parse(localVersionList[i]);
-      int remoteVersion = int.parse(remoteVersionList[i]);
+
+    final local = parseVersion(localVersion);
+    final remote = parseVersion(remoteVersion);
+    final length = local.length > remote.length ? local.length : remote.length;
+    for (int i = 0; i < length; i++) {
+      int localVersion = i < local.length ? local[i] : 0;
+      int remoteVersion = i < remote.length ? remote[i] : 0;
       if (remoteVersion > localVersion) {
         return true;
       } else if (remoteVersion < localVersion) {
@@ -306,6 +312,32 @@ class Utils {
       }
     }
     return false;
+  }
+
+  /// 解析 V2EX 站内链接，返回 path 及 p / replyId 参数
+  static Map<String, String> parseV2exPath(String href) {
+    final result = <String, String>{};
+    final hashIndex = href.indexOf('#');
+    final beforeHash = hashIndex >= 0 ? href.substring(0, hashIndex) : href;
+    if (hashIndex >= 0) {
+      final fragment = href.substring(hashIndex + 1);
+      if (fragment.startsWith('r_') && fragment.length > 2) {
+        result['replyId'] = fragment.substring(2);
+      }
+    }
+    final queryIndex = beforeHash.indexOf('?');
+    result['path'] =
+        queryIndex >= 0 ? beforeHash.substring(0, queryIndex) : beforeHash;
+    if (queryIndex >= 0) {
+      for (final pair in beforeHash.substring(queryIndex + 1).split('&')) {
+        final idx = pair.indexOf('=');
+        if (idx <= 0) continue;
+        if (pair.substring(0, idx) == 'p') {
+          result['p'] = pair.substring(idx + 1);
+        }
+      }
+    }
+    return result;
   }
 
   static openHrefByWebview(String? aUrl, BuildContext context) async {
@@ -333,22 +365,10 @@ class Utils {
         List arr = aUrl.split('.com');
         // 获得链接 /t/919475#reply1 /t/919475?p=1 /t/919475?p=1#r_12345
         var tHref = arr[1];
-        Map<String, String> parameters = {};
         if (linkExp.firstMatch(tHref) != null) {
-          if (tHref.contains('p=')) {
-            parameters['p'] = tHref.split('#r_')[0].split('p=')[1];
-            if (tHref.contains('#r_')) {
-              parameters['replyId'] = tHref.split('#r_')[1].toString();
-            }
-          }
-          if (tHref.contains('#')) {
-            // 去掉回复数  /t/919475#reply1
-            // 获得链接 /t/919475
-            tHref = tHref.split('#')[0].contains('?')
-                ? tHref.split('#')[0].split('?')[0]
-                : tHref.split('#')[0];
-          }
-          Get.toNamed(tHref, parameters: parameters);
+          final parsed = Utils.parseV2exPath(tHref);
+          final path = parsed.remove('path')!;
+          Get.toNamed(path, parameters: parsed);
         } else {
           Utils.openURL(aUrl);
         }
@@ -410,10 +430,14 @@ class Utils {
     );
     if (assets != null && assets.isNotEmpty) {
       SmartDialog.showLoading(msg: '上传中...');
-      AssetEntity? file = assets[0];
-      var res = await Upload.uploadImage('1', file);
-      SmartDialog.dismiss();
-      return res;
+      try {
+        AssetEntity? file = assets[0];
+        var res = await Upload.uploadImage('1', file);
+        return res;
+      } finally {
+        // 上传异常也要关闭 loading，避免遮罩残留
+        SmartDialog.dismiss();
+      }
     }
     return ('no image selected');
   }

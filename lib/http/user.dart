@@ -147,8 +147,11 @@ class UserWebApi {
               .querySelector('span.item_title > a.topic-link')!
               .attributes['href']!;
           item.topicId = topicHref.split('#')[0].replaceAll(RegExp(r'\D'), '');
-          item.replyCount =
-              topicHref.split('#')[1].replaceAll(RegExp(r'\D'), '');
+          // 0 回复的主题 href 中不含 #replyN
+          var topicHrefParts = topicHref.split('#');
+          item.replyCount = topicHrefParts.length > 1
+              ? topicHrefParts[1].replaceAll(RegExp(r'\D'), '')
+              : '0';
           item.topicTitle =
               itemNode.querySelector('span.item_title > a.topic-link')!.text;
           item.time = itemNode.querySelector('span.topic_info > span')!.text;
@@ -417,7 +420,11 @@ class UserWebApi {
           .attributes['href']!;
 
       item.topicId = topicHref.split('#')[0].replaceAll(RegExp(r'\D'), '');
-      item.replyCount = topicHref.split('#')[1].replaceAll(RegExp(r'\D'), '');
+      // 0 回复的主题 href 中不含 #replyN
+      var topicHrefParts = topicHref.split('#');
+      item.replyCount = topicHrefParts.length > 1
+          ? topicHrefParts[1].replaceAll(RegExp(r'\D'), '')
+          : '0';
       item.topicTitle =
           itemNode.querySelector('span.item_title > a.topic-link')!.text;
       item.time = itemNode.querySelector('span.topic_info > span')!.text;
@@ -517,56 +524,76 @@ class UserWebApi {
     // log(parse(response.data).body!.innerHtml);
     var tree = ETree.fromString(response.data);
     var bodyDom = parse(response.data).body;
-    var mainDom = bodyDom!.querySelector('#notifications');
-    var noticeCells = mainDom!.children;
+    var mainDom = bodyDom?.querySelector('#notifications');
     var mainNode = tree.xpath("//*[@id='Main']/div[@class='box']");
-    // 总回复数
-    memberNotices.totalCount = int.parse(mainNode![0]
-        .xpath("/div[@class='header']/div/strong/text()")![0]
-        .name!);
-    // 总页数
-    if (mainNode[0].xpath("/div[@class='cell']/table/tr/td/input") != null) {
-      memberNotices.totalPage = int.parse(mainNode[0]
-          .xpath("/div[@class='cell']/table/tr/td/input")!
-          .first
-          .attributes['max']);
+    if (mainNode != null && mainNode.isNotEmpty) {
+      // 总回复数
+      var countNode =
+          mainNode[0].xpath("/div[@class='header']/div/strong/text()");
+      if (countNode != null && countNode.isNotEmpty) {
+        memberNotices.totalCount = int.tryParse(
+                countNode[0].name?.replaceAll(RegExp(r'\D'), '') ?? '') ??
+            0;
+      }
+      // 总页数
+      var pageNode =
+          mainNode[0].xpath("/div[@class='cell']/table/tr/td/input");
+      if (pageNode != null && pageNode.isNotEmpty) {
+        var maxAttr = pageNode.first.attributes['max'];
+        memberNotices.totalPage = int.tryParse(maxAttr?.toString() ?? '') ??
+            memberNotices.totalPage;
+      }
     }
+    if (mainDom == null) {
+      return memberNotices;
+    }
+    var noticeCells = mainDom.children;
 
     for (var i = 0; i < noticeCells.length; i++) {
       var aNode = noticeCells[i];
-      MemberNoticeItem noticeItem = MemberNoticeItem();
-      noticeItem.memberAvatar =
-          aNode.querySelector('tr>td>a>img')!.attributes['src']!;
-      noticeItem.memberId =
-          aNode.querySelector('tr>td>a>img')!.attributes['alt']!;
-
-      var td2Node = aNode.querySelectorAll('tr>td')[1];
-
-      noticeItem.topicId = td2Node
-          .querySelectorAll('span.fade>a')[1]
-          .attributes['href']!
-          .split('/')[2]
-          .split('#')[0];
-      noticeItem.topicTitle = td2Node.querySelectorAll('span.fade>a')[1].text;
-      noticeItem.topicTitleHtml = td2Node.querySelector('span.fade')!.innerHtml;
-      var noticeTypeStr = td2Node.querySelector('span.fade')!.nodes[1];
-      if (noticeItem.topicTitleHtml != null) {
-        // logDebug(noticeItem.topicTitleHtml.querySelectorAll('a'));
-        noticeItem.topicHref = td2Node
-            .querySelector('span.fade')!
-            .querySelectorAll('a')[1]
-            .attributes['href']!;
+      var avatarNode = aNode.querySelector('tr>td>a>img');
+      var tdNodes = aNode.querySelectorAll('tr>td');
+      // 跳过分页、表头等非通知 cell
+      if (avatarNode == null ||
+          avatarNode.attributes['src'] == null ||
+          avatarNode.attributes['alt'] == null ||
+          tdNodes.length < 2) {
+        continue;
       }
-      if (noticeTypeStr.text!.contains('在回复')) {
+      var td2Node = tdNodes[1];
+      var fadeNode = td2Node.querySelector('span.fade');
+      var fadeLinks = td2Node.querySelectorAll('span.fade>a');
+      var snowNode = td2Node.querySelector('span.snow');
+      if (fadeNode == null || fadeLinks.length < 2 || snowNode == null) {
+        continue;
+      }
+      MemberNoticeItem noticeItem = MemberNoticeItem();
+      noticeItem.memberAvatar = avatarNode.attributes['src']!;
+      noticeItem.memberId = avatarNode.attributes['alt']!;
+
+      var topicAnchor = fadeLinks[1];
+      var topicHref = topicAnchor.attributes['href'];
+      if (topicHref != null) {
+        var hrefParts = topicHref.split('/');
+        noticeItem.topicId =
+            hrefParts.length > 2 ? hrefParts[2].split('#')[0] : '';
+        noticeItem.topicHref = topicHref;
+      }
+      noticeItem.topicTitle = topicAnchor.text;
+      noticeItem.topicTitleHtml = fadeNode.innerHtml;
+      var noticeTypeStr =
+          fadeNode.nodes.length > 1 ? fadeNode.nodes[1] : null;
+      var noticeTypeText = noticeTypeStr?.text ?? '';
+      if (noticeTypeText.contains('在回复')) {
         noticeItem.noticeType = NoticeType.reply;
       }
-      if (noticeTypeStr.text!.contains('收藏了你发布的主题')) {
+      if (noticeTypeText.contains('收藏了你发布的主题')) {
         noticeItem.noticeType = NoticeType.favTopic;
       }
-      if (noticeTypeStr.text!.contains('感谢了你发布的主题')) {
+      if (noticeTypeText.contains('感谢了你发布的主题')) {
         noticeItem.noticeType = NoticeType.thanksTopic;
       }
-      if (noticeTypeStr.text!.contains('感谢了你在主题')) {
+      if (noticeTypeText.contains('感谢了你在主题')) {
         noticeItem.noticeType = NoticeType.thanksReply;
       }
 
@@ -579,14 +606,27 @@ class UserWebApi {
         noticeItem.replyContentHtml = null;
       }
 
-      noticeItem.replyTime =
-          td2Node.querySelector('span.snow')!.text.replaceAll('+08:00', '');
-      var delNum = td2Node
-          .querySelector('a.node')!
-          .attributes['onclick']!
-          .replaceAll(RegExp(r"[deleteNotification( | )]"), '');
-      noticeItem.delIdOne = delNum.split(',')[0];
-      noticeItem.delIdTwo = delNum.split(',')[1];
+      noticeItem.replyTime = snowNode.text.replaceAll('+08:00', '');
+      // onclick 形如 deleteNotification(通知id, once)
+      String delOnclick =
+          td2Node.querySelector('a.node')?.attributes['onclick'] ?? '';
+      final RegExp delRegExp =
+          RegExp(r"deleteNotification\(\s*(\d+)\s*,\s*(\d+)\s*\)");
+      final delMatch = delRegExp.firstMatch(delOnclick);
+      if (delMatch != null) {
+        noticeItem.delIdOne = delMatch.group(1)!;
+        noticeItem.delIdTwo = delMatch.group(2)!;
+      } else {
+        // 兜底：直接从 onclick 中提取数字
+        final delNums = RegExp(r'\d+')
+            .allMatches(delOnclick)
+            .map((m) => m.group(0)!)
+            .toList();
+        if (delNums.length > 1) {
+          noticeItem.delIdOne = delNums[0];
+          noticeItem.delIdTwo = delNums[1];
+        }
+      }
       noticeList.add(noticeItem);
     }
     memberNotices.noticeList = noticeList;

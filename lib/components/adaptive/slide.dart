@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_adaptive_scaffold/flutter_adaptive_scaffold.dart';
@@ -29,22 +31,17 @@ class _AdaptSlideState extends State<AdaptSlide> {
   RxString followCount = '-'.obs;
 
   String balance = '';
+  StreamSubscription? _actionCountsSubscription;
+  StreamSubscription? _balanceSubscription;
 
   @override
   void initState() {
     // TODO: implement initState
     super.initState();
 
-    _tabStateController.actionCounts.listen((value) {
-      setState(() {
-        nodeFavCount = value[0].toString().obs;
-        topicFavCount = value[1].toString().obs;
-        followCount = value[2].toString().obs;
-      });
-    });
-    _tabStateController.balance.listen((value) {
-      balance = value;
-    });
+    _actionCountsSubscription =
+        _tabStateController.actionCounts.listen(_onActionCounts);
+    _balanceSubscription = _tabStateController.balance.listen(_onBalance);
 
     // 初始化时读取用户信息
     if (GStorage().getLoginStatus()) {
@@ -52,27 +49,44 @@ class _AdaptSlideState extends State<AdaptSlide> {
       readUserInfo();
     }
 
-    eventBus.on('login', (arg) {
-      if (arg != null) {
-        if (arg == 'success') {
-          readUserInfo();
-        }
-        if (arg == 'fail' || arg == 'loginOut') {
-          // GStorage().setLoginStatus(false);
-          // GStorage().setUserInfo({});
-          setState(() {
-            loginStatus = false;
-            userInfo = {};
-          });
-        }
-        if (arg == 'fail') {
-          Login.loginDialog('登录状态失效，请重新登录');
-        }
-      }
+    eventBus.on('login', _onLogin);
+  }
+
+  // actionCounts 默认值为 []，长度不足时直接跳过
+  void _onActionCounts(dynamic value) {
+    if (!mounted || value.length < 3) return;
+    setState(() {
+      nodeFavCount = value[0].toString().obs;
+      topicFavCount = value[1].toString().obs;
+      followCount = value[2].toString().obs;
     });
   }
 
+  void _onBalance(String value) {
+    if (!mounted) return;
+    balance = value;
+  }
+
+  void _onLogin(dynamic arg) {
+    if (!mounted || arg == null) return;
+    if (arg == 'success') {
+      readUserInfo();
+    }
+    if (arg == 'fail' || arg == 'loginOut') {
+      // GStorage().setLoginStatus(false);
+      // GStorage().setUserInfo({});
+      setState(() {
+        loginStatus = false;
+        userInfo = {};
+      });
+    }
+    if (arg == 'fail') {
+      Login.loginDialog('登录状态失效，请重新登录');
+    }
+  }
+
   void readUserInfo() {
+    if (!mounted) return;
     if (GStorage().getUserInfo() != {}) {
       Map userInfoStorage = GStorage().getUserInfo();
       setState(() {
@@ -84,7 +98,9 @@ class _AdaptSlideState extends State<AdaptSlide> {
 
   @override
   void dispose() {
-    _tabStateController.removeListener(() {});
+    _actionCountsSubscription?.cancel();
+    _balanceSubscription?.cancel();
+    eventBus.off('login', _onLogin);
     // TODO: implement dispose
     super.dispose();
   }
@@ -210,6 +226,7 @@ class _AdaptSlideState extends State<AdaptSlide> {
                       ElevatedButton(
                         onPressed: () async {
                           var res = await Get.toNamed('/login');
+                          if (!mounted) return;
                           if (res != null) {
                             if (res['loginStatus'] == 'cancel') {
                               SmartDialog.showToast('取消登录');

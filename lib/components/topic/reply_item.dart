@@ -228,6 +228,7 @@ class _ReplyListItemState extends State<ReplyListItem>
               TextButton(
                   onPressed: () async {
                     var res = await DioRequestWeb.ignoreReply(reply.replyId);
+                    if (!mounted) return;
                     if (res) {
                       setState(() {
                         ignoreStatus = true;
@@ -246,6 +247,7 @@ class _ReplyListItemState extends State<ReplyListItem>
   // 感谢回复 request
   void onThankReply() async {
     var res = await DioRequestWeb.thankReply(reply.replyId, widget.topicId!);
+    if (!mounted) return;
     if (res) {
       setState(() {
         reply.favoritesStatus = true;
@@ -259,22 +261,30 @@ class _ReplyListItemState extends State<ReplyListItem>
 
   Future<void> takePicture() async {
     SmartDialog.showLoading(msg: '保存中');
-    RenderRepaintBoundary boundary =
-        repaintKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
-    final devicePixelRatio =
-        View.of(repaintKey.currentContext!).devicePixelRatio;
-    ui.Image image = await boundary.toImage(pixelRatio: devicePixelRatio);
-    ByteData? byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    Uint8List pngBytes = byteData!.buffer.asUint8List();
-    final result = await SaverGallery.saveImage(
-      Uint8List.fromList(pngBytes),
-      quality: 100,
-      fileName:
-          "reply${reply.userName}_vvex${DateTime.now().toString().split('-').join()}",
-      skipIfExists: true,
-    );
-    SmartDialog.dismiss();
-    if (result.isSuccess) {
+    bool saved = false;
+    try {
+      RenderRepaintBoundary boundary = repaintKey.currentContext!
+          .findRenderObject() as RenderRepaintBoundary;
+      final devicePixelRatio =
+          View.of(repaintKey.currentContext!).devicePixelRatio;
+      ui.Image image = await boundary.toImage(pixelRatio: devicePixelRatio);
+      ByteData? byteData =
+          await image.toByteData(format: ui.ImageByteFormat.png);
+      Uint8List pngBytes = byteData!.buffer.asUint8List();
+      final result = await SaverGallery.saveImage(
+        Uint8List.fromList(pngBytes),
+        quality: 100,
+        fileName:
+            "reply${reply.userName}_vvex${DateTime.now().toString().split('-').join()}",
+        skipIfExists: true,
+      );
+      saved = result.isSuccess;
+    } catch (err) {
+      logDebug(err);
+    } finally {
+      SmartDialog.dismiss();
+    }
+    if (saved) {
       SmartDialog.showToast('已保存到相册');
     }
   }

@@ -42,15 +42,16 @@ class TopicItem {
 
     Map<String, dynamic> toJson() {
         final Map<String, dynamic> data = <String, dynamic>{};
-        data['id'] = memberId;
-        data['stars'] = topicId;
-        data['topics'] = avatar;
-        data['url'] = topicTitle;
-        data['name'] = replyCount;
-        data['title'] = nodeId;
-        data['root'] = nodeName;
-        data['header'] = lastReplyMId;
-        data['footer'] = lastReplyTime;
+        data['memberId'] = memberId;
+        data['topicId'] = topicId;
+        data['avatar'] = avatar;
+        data['topicTitle'] = topicTitle;
+        data['replyCount'] = replyCount;
+        data['clickCount'] = clickCount;
+        data['nodeId'] = nodeId;
+        data['nodeName'] = nodeName;
+        data['lastReplyMId'] = lastReplyMId;
+        data['lastReplyTime'] = lastReplyTime;
         return data;
     }
 

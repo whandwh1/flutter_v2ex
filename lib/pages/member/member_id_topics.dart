@@ -53,6 +53,7 @@ class _MemberTopicsPageState extends State<MemberTopicsPage> {
   Future<ModelMemberTopic> queryMemberTopic() async {
     ModelMemberTopic res =
         await UserWebApi.queryMemberTopic(memberId, _currentPage + 1);
+    if (!mounted) return res;
     if (!res.isShow) {
       setState(() {
         _isLoading = false;
@@ -68,7 +69,7 @@ class _MemberTopicsPageState extends State<MemberTopicsPage> {
       }
       _isLoading = false;
       _currentPage += 1;
-      _totalPage = int.parse(res.totalPage);
+      _totalPage = int.tryParse(res.totalPage) ?? _totalPage;
       topicListData = res;
     });
     return res;

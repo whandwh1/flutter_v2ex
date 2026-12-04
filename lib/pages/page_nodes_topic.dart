@@ -36,6 +36,7 @@ class _TopicNodesPageState extends State<TopicNodesPage> {
 
   Future<List> getTopicNodes() async {
     var res = await DioRequestNet.getAllNodesT();
+    if (!mounted) return res;
     setState(() {
       topicNodesList = res;
       tempNodesList = res;
@@ -51,7 +52,8 @@ class _TopicNodesPageState extends State<TopicNodesPage> {
       return;
     }
     List resultList = [];
-    for (var i in topicNodesList) {
+    // 始终基于原始列表过滤，避免在已过滤结果上再次过滤导致退格后结果变少
+    for (var i in tempNodesList) {
       if (i.name.contains(searchKey) || i.title.contains(searchKey)) {
         resultList.add(i);
       }

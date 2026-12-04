@@ -295,7 +295,7 @@ class _SettingPageState extends State<SettingPage> {
             onTap: () {
               setState(() {
                 highlightOp = !highlightOp;
-                GStorage().setHighlightOp(noticeOn);
+                GStorage().setHighlightOp(highlightOp);
               });
             },
             // leading: Icon(Icons.notifications_none, color: iconStyle),

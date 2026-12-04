@@ -27,12 +27,17 @@ class Read {
     DateTime now = DateTime.now();
     // 获取年、月、日
     int year = now.year;
-    int month = now.month;
+    String month = now.month < 10 ? '0${now.month}' : '${now.month}';
     String day = now.day < 10 ? '0${now.day}' : '${now.day}';
 
     String topicId = topicDetail.topicId;
     int replyCount = topicDetail.replyCount;
     String nowDay = '$year-$month-$day';
+    // 兼容当天遗留的旧 key（月份未补零），避免同一天出现两条记录
+    final oldDay = '$year-${now.month}-$day';
+    if (!box.keys.contains(nowDay) && box.keys.contains(oldDay)) {
+      nowDay = oldDay;
+    }
     TabTopicItem content = TabTopicItem();
     content.replyCount = topicDetail.replyCount;
     content.memberId = topicDetail.createdId;
@@ -92,7 +97,17 @@ class Read {
   // 查询历史浏览
   query() {
     List historyTopicList = [];
-    var keys = box.keys;
+    // 兼容旧 key（月份未补零），按解析出的日期倒序
+    int keyDate(dynamic key) {
+      var data = key.toString().split('-');
+      int y = int.tryParse(data[0]) ?? 0;
+      int m = data.length > 1 ? int.tryParse(data[1]) ?? 0 : 0;
+      int d = data.length > 2 ? int.tryParse(data[2]) ?? 0 : 0;
+      return DateTime(y, m, d).millisecondsSinceEpoch;
+    }
+
+    var keys = box.keys.toList()
+      ..sort((a, b) => keyDate(b).compareTo(keyDate(a)));
     if (keys.isNotEmpty) {
       for (var i in keys) {
         Map dateItem = {};

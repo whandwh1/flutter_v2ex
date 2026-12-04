@@ -37,6 +37,7 @@ class _LoginPageState extends State<LoginPage> {
   final FocusNode captchaTextFieldNode = FocusNode();
   bool passwordVisible = true; // 默认隐藏密码
   bool _captchaLoading = false;
+  bool _submitting = false; // 登录请求中，防止重复提交
   String? _captchaError;
   CancelToken? _captchaRequest;
 
@@ -264,9 +265,11 @@ class _LoginPageState extends State<LoginPage> {
                       style: ElevatedButton.styleFrom(
                           minimumSize: const Size.fromHeight(50)),
                       onPressed: _captchaLoading ||
+                              _submitting ||
                               loginKey.captchaImgBytes == null
                           ? null
                           : () async {
+                              if (_submitting) return;
                               if ((_formKey.currentState as FormState)
                                   .validate()) {
                                 TextInput.finishAutofillContext();
@@ -277,26 +280,38 @@ class _LoginPageState extends State<LoginPage> {
                                 loginKey.codeValue = _code!;
                                 // 键盘收起
                                 captchaTextFieldNode.unfocus();
-                                var result =
-                                    await DioRequestWeb.onLogin(loginKey);
-                                SmartDialog.dismiss(
-                                    status: SmartStatus.loading);
-                                if (!mounted) return;
-                                if (result == 'true') {
-                                  // 登录成功
-                                  GStorage().setLoginStatus(true);
-                                  Get.back(result: {'loginStatus': 'success'});
-                                } else if (result == 'false') {
-                                  // 登录失败
-                                  setState(() {
-                                    // _passwordController.value =
-                                    //     const TextEditingValue(text: '');
-                                    _codeController.value =
-                                        const TextEditingValue(text: '');
-                                  });
-                                  getSignKey();
-                                } else if (result == '2fa') {
-                                  Login.twoFADialog();
+                                setState(() {
+                                  _submitting = true;
+                                });
+                                try {
+                                  var result =
+                                      await DioRequestWeb.onLogin(loginKey);
+                                  SmartDialog.dismiss(
+                                      status: SmartStatus.loading);
+                                  if (!mounted) return;
+                                  if (result == 'true') {
+                                    // 登录成功
+                                    GStorage().setLoginStatus(true);
+                                    Get.back(
+                                        result: {'loginStatus': 'success'});
+                                  } else if (result == 'false') {
+                                    // 登录失败
+                                    setState(() {
+                                      // _passwordController.value =
+                                      //     const TextEditingValue(text: '');
+                                      _codeController.value =
+                                          const TextEditingValue(text: '');
+                                    });
+                                    getSignKey();
+                                  } else if (result == '2fa') {
+                                    Login.twoFADialog();
+                                  }
+                                } finally {
+                                  if (mounted) {
+                                    setState(() {
+                                      _submitting = false;
+                                    });
+                                  }
                                 }
                               }
                             },
@@ -331,31 +346,53 @@ class _LoginPageState extends State<LoginPage> {
           Positioned(
             bottom: MediaQuery.of(context).padding.bottom + 30,
             child: TextButton(
-              onPressed: () async {
-                int once = GStorage().getOnce();
-                // Utils.openURL('https://www.v2ex.com/auth/google?once=$once');
-                var result = await Get.toNamed('/webView', parameters: {
-                  'aUrl': '${Strings.v2exHost}/auth/google?once=$once'
-                });
-                if (result != null && result['signInGoogle'] == 'success') {
-                  SmartDialog.showLoading(msg: '获取信息...');
-                  // 登录成功 获取用户信息 / 2FA
-                  var signResult = await DioRequestWeb.getUserInfo();
-                  if (signResult == 'true') {
-                    // 登录成功
-                    eventBus.emit('login', 'success');
-                    Get.back(result: {'loginStatus': 'success'});
-                  } else if (signResult == 'false') {
-                    // 登录失败
-                    SmartDialog.showToast('登录失败了');
-                  } else if (result == '2fa') {
-                    logDebug('login 需要两步验证 $result');
-                    Login.twoFADialog();
-                  }
-                } else {
-                  SmartDialog.showToast('取消登录');
-                }
-              },
+              onPressed: _submitting
+                  ? null
+                  : () async {
+                      if (_submitting) return;
+                      int once = GStorage().getOnce();
+                      setState(() {
+                        _submitting = true;
+                      });
+                      try {
+                        // Utils.openURL('https://www.v2ex.com/auth/google?once=$once');
+                        var result =
+                            await Get.toNamed('/webView', parameters: {
+                          'aUrl': '${Strings.v2exHost}/auth/google?once=$once'
+                        });
+                        if (!mounted) return;
+                        if (result != null &&
+                            result['signInGoogle'] == 'success') {
+                          SmartDialog.showLoading(msg: '获取信息...');
+                          // 登录成功 获取用户信息 / 2FA
+                          var signResult = await DioRequestWeb.getUserInfo();
+                          if (!mounted) return;
+                          if (signResult == 'true') {
+                            // 登录成功
+                            eventBus.emit('login', 'success');
+                            Get.back(result: {'loginStatus': 'success'});
+                          } else if (signResult == 'false') {
+                            // 登录失败
+                            SmartDialog.dismiss();
+                            SmartDialog.showToast('登录失败了');
+                          } else if (signResult == '2fa') {
+                            logDebug('login 需要两步验证 $signResult');
+                            SmartDialog.dismiss();
+                            Login.twoFADialog();
+                          } else {
+                            SmartDialog.dismiss();
+                          }
+                        } else {
+                          SmartDialog.showToast('取消登录');
+                        }
+                      } finally {
+                        if (mounted) {
+                          setState(() {
+                            _submitting = false;
+                          });
+                        }
+                      }
+                    },
               child: Row(children: [
                 Image.asset('assets/images/google.png', width: 25, height: 25),
                 const SizedBox(width: 10),

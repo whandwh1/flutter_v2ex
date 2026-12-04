@@ -12,7 +12,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 import 'package:flutter_v2ex/pages/page_home.dart';
-import 'package:flutter_v2ex/utils/hive.dart';
 import 'package:flutter_v2ex/utils/global.dart';
 import 'package:flutter_v2ex/utils/string.dart';
 import 'package:flutter_v2ex/utils/storage.dart';
@@ -119,13 +118,9 @@ class _MyAppState extends State<MyApp> {
   @override
   void dispose() {
     _links.dispose();
-    eventBus.off('login');
-    eventBus.off('topicReply');
-    eventBus.off('ignoreTopic');
-    eventBus.off('unRead');
-    eventBus.off('themeChange');
-    eventBus.off('editTabs');
-    closeHive();
+    // 这里不关闭 Hive：Read/Search 等持有 Box 引用，关闭后访问会抛
+    // BoxClosedException；Hive 在进程退出时自然关闭
+    // 监听随 App 生命周期存在，无需 off
     super.dispose();
   }
 
