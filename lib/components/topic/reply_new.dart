@@ -154,6 +154,7 @@ class _ReplyNewState extends State<ReplyNew> with WidgetsBindingObserver {
     // 键盘收起
     replyContentFocusNode.unfocus();
     Future.delayed(const Duration(milliseconds: 500), () {
+      if (!mounted || !context.mounted) return;
       for (var i = 0; i < atReplyList.length; i++) {
         atReplyList[i].isChoose = false;
       }

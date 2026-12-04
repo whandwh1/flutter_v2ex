@@ -45,8 +45,13 @@ class _SetDiaplayModeState extends State<SetDiaplayMode> {
       logDebug(e);
     }
     var res = await GStorage().getDisplayModeType();
-    preferred = modes.toList().firstWhere((el) => el == res);
-    FlutterDisplayMode.setPreferredMode(preferred!);
+    preferred = modes.firstWhere((el) => el.toString() == res.toString(),
+        orElse: () => DisplayMode.auto);
+    try {
+      await FlutterDisplayMode.setPreferredMode(preferred!);
+    } on PlatformException catch (e) {
+      logDebug(e);
+    }
   }
 
   @override

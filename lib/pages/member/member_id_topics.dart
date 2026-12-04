@@ -105,7 +105,7 @@ class _MemberTopicsPageState extends State<MemberTopicsPage> {
                           totalPage: _totalPage,
                           currentPage: _currentPage,
                           onChildLoad:
-                              _totalPage > 1 && _currentPage <= _totalPage
+                              _totalPage > 1 && _currentPage < _totalPage
                                   ? () async => await queryMemberTopic()
                                   : null,
                           onChildRefresh: () async {

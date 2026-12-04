@@ -105,7 +105,7 @@ class _MyFollowPageState extends State<MyFollowPage> {
                               totalPage: _totalPage,
                               currentPage: _currentPage,
                               onChildLoad:
-                                  _totalPage > 1 && _currentPage <= _totalPage
+                                  _totalPage > 1 && _currentPage < _totalPage
                                       ? () async => await getTopics()
                                       : null,
                               onChildRefresh: () async {

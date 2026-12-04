@@ -93,41 +93,7 @@ class DioRequestWeb {
       }
     }
 
-    var aRootNode = rootDom.querySelectorAll("div[class='cell item']");
-    if (aRootNode.isNotEmpty) {
-      for (var aNode in aRootNode) {
-        var item = TabTopicItem();
-        var titleInfo = aNode.querySelector("span[class='item_title'] > a");
-        item.topicTitle = titleInfo!.text;
-        var titleInfoUrl = titleInfo.attributes['href'];
-        final match = RegExp(r'(\d+)').allMatches(titleInfoUrl!);
-        final result = match.map((m) => m.group(0)).toList();
-        item.topicId = result[0]!;
-        // 0 回复的主题 href 中不含 #replyN
-        item.replyCount =
-            result.length > 1 ? (int.tryParse(result[1]!) ?? 0) : 0;
-        item.avatar = aNode.querySelector('img')!.attributes['src']!;
-        var topicInfo = aNode.querySelector('span[class="topic_info"]');
-        if (topicInfo!.querySelector('span') != null) {
-          item.lastReplyTime = topicInfo.querySelector('span')!.text;
-        }
-        var tagANodes = topicInfo.querySelectorAll('a');
-        if (tagANodes[0].attributes['class'] == 'node') {
-          item.nodeName = tagANodes[0].text;
-          item.nodeId =
-              tagANodes[0].attributes['href']!.replaceFirst('/go/', '');
-        }
-        if (tagANodes[1].attributes['href'] != null) {
-          item.memberId =
-              tagANodes[1].attributes['href']!.replaceFirst('/member/', '');
-        }
-        if (tagANodes.length >= 3 && tagANodes[2].attributes['href'] != null) {
-          item.lastReplyMId =
-              tagANodes[2].attributes['href']!.replaceFirst('/member/', '');
-        }
-        topicList.add(item);
-      }
-    }
+    topicList.addAll(parseTabTopicItems(rootDom));
     try {
       Read().mark(topicList);
     } catch (err) {
@@ -173,6 +139,49 @@ class DioRequestWeb {
     res['actionCounts'] = actionCounts;
     res['balance'] = balance;
     return res;
+  }
+
+  /// 解析首页/节点列表的「主题 cell」，供单测直接喂 HTML 校验选择器。
+  @visibleForTesting
+  static List<TabTopicItem> parseTabTopicItems(dom.Document rootDom) {
+    var topicList = <TabTopicItem>[];
+    var aRootNode = rootDom.querySelectorAll("div[class='cell item']");
+    for (var aNode in aRootNode) {
+      var titleInfo = aNode.querySelector("span[class='item_title'] > a");
+      if (titleInfo == null) continue;
+      var item = TabTopicItem();
+      item.topicTitle = titleInfo.text;
+      var titleInfoUrl = titleInfo.attributes['href'] ?? '';
+      final result = RegExp(r'(\d+)')
+          .allMatches(titleInfoUrl)
+          .map((m) => m.group(0))
+          .toList();
+      if (result.isEmpty) continue;
+      item.topicId = result[0]!;
+      // 0 回复的主题 href 中不含 #replyN
+      item.replyCount = result.length > 1 ? (int.tryParse(result[1]!) ?? 0) : 0;
+      item.avatar = aNode.querySelector('img')?.attributes['src'] ?? '';
+      var topicInfo = aNode.querySelector('span[class="topic_info"]');
+      if (topicInfo != null) {
+        item.lastReplyTime = topicInfo.querySelector('span')?.text ?? '';
+        var tagANodes = topicInfo.querySelectorAll('a');
+        if (tagANodes.isNotEmpty && tagANodes[0].attributes['class'] == 'node') {
+          item.nodeName = tagANodes[0].text;
+          item.nodeId =
+              tagANodes[0].attributes['href']?.replaceFirst('/go/', '') ?? '';
+        }
+        if (tagANodes.length > 1 && tagANodes[1].attributes['href'] != null) {
+          item.memberId =
+              tagANodes[1].attributes['href']!.replaceFirst('/member/', '');
+        }
+        if (tagANodes.length > 2 && tagANodes[2].attributes['href'] != null) {
+          item.lastReplyMId =
+              tagANodes[2].attributes['href']!.replaceFirst('/member/', '');
+        }
+      }
+      topicList.add(item);
+    }
+    return topicList;
   }
 
   static List<TabTopicItem> _parsePcTopicItems(dom.Document document) {

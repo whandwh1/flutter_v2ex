@@ -103,7 +103,7 @@ class _MyTopicsPageState extends State<MyTopicsPage> {
                             totalPage: _totalPage,
                             currentPage: _currentPage,
                             onChildLoad:
-                                _totalPage > 1 && _currentPage <= _totalPage
+                                _totalPage > 1 && _currentPage < _totalPage
                                     ? () async => await getTopics()
                                     : null,
                             onChildRefresh: () async {

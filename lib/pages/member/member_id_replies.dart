@@ -95,7 +95,7 @@ class _MemberRepliesPageState extends State<MemberRepliesPage> {
                         totalPage: _totalPage,
                         currentPage: _currentPage,
                         onChildLoad:
-                            _totalPage > 1 && _currentPage <= _totalPage
+                            _totalPage > 1 && _currentPage < _totalPage
                                 ? () async => await queryMemberReply()
                                 : null,
                         onChildRefresh: () async {
