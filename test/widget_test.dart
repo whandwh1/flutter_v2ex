@@ -55,8 +55,14 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(pathProviderChannel, null);
-    if (tempDir.existsSync()) {
-      await tempDir.delete(recursive: true);
+    // get_storage 2.1.1 以 FileMode.append 常驻持有 GetStorage.gs 的 RandomAccessFile 且无关闭接口，
+    // Windows 下该文件到进程退出前都无法删除，这里与 content_cache_test 一致地容忍删除失败。
+    try {
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    } on FileSystemException {
+      if (!Platform.isWindows) rethrow;
     }
   });
 

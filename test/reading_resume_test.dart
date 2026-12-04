@@ -54,8 +54,12 @@ void main() {
     Hive.registerAdapter(TabTopicItemAdapter());
   });
   setUp(() async {
+    // unmount() 会 Hive.close() 模拟重启，所以每个用例都要重新 openBox；
+    // 而 openBox 对已打开的 box 会忽略 bytes 参数，必须显式 clear 才能隔离上个用例的数据。
     await Hive.openBox(ContentCache.boxName, bytes: Uint8List(0));
     await Hive.openBox('recentTopicsBox', bytes: Uint8List(0));
+    await Hive.box(ContentCache.boxName).clear();
+    await Hive.box('recentTopicsBox').clear();
     GetStorage().writeInMemory(StoreKeys.loginStatus.toString(), false);
     GetStorage().writeInMemory(StoreKeys.userInfo.toString(), {});
     GetStorage().writeInMemory(StoreKeys.expendAppBar.toString(), false);
